@@ -16,7 +16,7 @@ export type ChatOp =
   | { op: 'fit_length'; seconds: number }
 
 export interface OpsCtx {
-  firstCut?: Pick<FirstCut, 'clips' | 'primaries' | 'captions'> // undefined = no takes yet
+  firstCut?: Pick<FirstCut, 'clips' | 'primaries' | 'captions'> & Partial<Pick<FirstCut, 'log'>> // undefined = no takes yet
   keeps?: Record<string, number[][]> // clip id -> keep ranges
   captions?: { status: Speech; entries: SpeechCaption[] }
   newId: (used: Set<string>) => string
