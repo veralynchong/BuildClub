@@ -141,3 +141,20 @@ test('applyOps with no ops returns the same project object', () => {
   assert.equal(r.project, p)
   assert.deepEqual([r.done, r.skipped], [[], []])
 })
+
+test('applyOps fit_length: a shortened clip ends on a frame; nothing shortened returns the same project', () => {
+  const p = project([clip('c1', 0.5, 10.5), clip('c2', 0, 6)])
+  const r = applyOps(p, [{ op: 'fit_length', seconds: 8 }], ctx())
+  for (const c of r.project.clips) assert.ok(Math.abs(c.out * 30 - Math.round(c.out * 30)) < 1e-6, `${c.id} ends on a frame`)
+  assert.ok(totalLength(r.project) <= 8 + 1 / 30)
+  const same = project([clip('c1', 0, 3)])
+  assert.equal(applyOps(same, [{ op: 'fit_length', seconds: 5 }], ctx()).project, same)
+})
+
+test('applyOps remove_pauses: keeps equal to the whole clip are unchanged', () => {
+  const p = base()
+  const r = applyOps(p, [{ op: 'remove_pauses' }], ctx({ keeps: { c1: [[0, 10]] } }))
+  assert.equal(r.project, p)
+  assert.equal(r.done.length, 0)
+  assert.equal(r.skipped.length, 1)
+})

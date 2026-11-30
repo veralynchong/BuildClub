@@ -8,16 +8,21 @@ interface Props {
   planId: string | null
   readOnly: boolean
   getProject: () => EditProject | null
-  onApply: (next: EditProject, label: string) => void
+  onApply: (next: EditProject, label: string) => boolean
   lastAiLabel: string | null // the undo step on top of the history, when it was an AI change
   onUndo: () => void
 }
 
 type Msg =
   | { id: number; kind: 'user'; text: string }
-  | { id: number; kind: 'ai'; text: string; source?: AnswerSource; lines: string[]; error?: boolean; label?: string; reverted?: boolean }
+  | { id: number; kind: 'ai'; text: string; source?: AnswerSource; lines: string[]; error?: boolean; label?: string; after?: EditProject; reverted?: boolean }
 
-const SUGGESTIONS = ['editor.chat.suggest.firstCut', 'editor.chat.suggest.pauses', 'editor.chat.suggest.short'] as const
+// The rules in the backend read English, so a suggestion always sends its English sentence; only the label follows the language.
+const SUGGESTIONS = [
+  { key: 'editor.chat.suggest.firstCut', say: 'Make the first cut' },
+  { key: 'editor.chat.suggest.pauses', say: 'Remove the pauses' },
+  { key: 'editor.chat.suggest.short', say: 'Make it under 15 seconds' },
+] as const
 
 // The editor's chat: one sentence changes the timeline, and the change can be reverted while it is the last step.
 export function ChatPanel({ planId, readOnly, getProject, onApply, lastAiLabel, onUndo }: Props) {
@@ -26,15 +31,22 @@ export function ChatPanel({ planId, readOnly, getProject, onApply, lastAiLabel, 
   const [busy, setBusy] = useState(false)
   const nextId = useRef(1)
   const logEnd = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const reverting = useRef(false)
+  const mounted = useRef(false)
   // The runner reads the newest props through this ref, so it can be made once and keep its busy flag.
   const live = useRef({ getProject, onApply })
   live.current = { getProject, onApply }
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const runner = useMemo<ChatRunner | null>(() => {
     if (!planId) return null
     return createChatRunner({
-      getProject: () => live.current.getProject(),
-      apply: (next, label) => live.current.onApply(next, label),
+      // An answer that arrives after the editor is gone is dropped: it would land without any undo history.
+      getProject: () => (mounted.current ? live.current.getProject() : null),
+      apply: (next, label) => mounted.current && live.current.onApply(next, label),
       fetchers: {
         chat: (message, project) => chatEdit(planId, message, project),
         firstCut: (pad) => getFirstCut(planId, pad),
@@ -49,26 +61,33 @@ export function ChatPanel({ planId, readOnly, getProject, onApply, lastAiLabel, 
     logEnd.current?.scrollIntoView?.({ block: 'end' })
   }, [msgs, busy])
 
-  const disabled = readOnly || busy || !runner
+  // While busy the input stays focusable (read-only) so the editor's own keys (Delete, S, Space) never act on the timeline.
+  const off = readOnly || !runner
   const send = async (raw: string) => {
     const message = raw.trim().slice(0, 500)
     if (!message || !runner || readOnly || runner.busy()) return
     setDraft('')
     setMsgs((m) => [...m, { id: nextId.current++, kind: 'user', text: message }])
     setBusy(true)
+    inputRef.current?.focus() // a clicked Send or suggestion would otherwise leave focus on a button that is about to be disabled
     const r = await runner.send(message)
+    if (!mounted.current) return
     setBusy(false)
+    inputRef.current?.focus()
     if (!r) return
+    const applied = r.status === 'applied'
     setMsgs((m) => [
       ...m,
-      { id: nextId.current++, kind: 'ai', text: r.reply, source: r.source, lines: [...r.done, ...r.skipped], error: r.status === 'error' || r.status === 'stale', label: r.status === 'applied' ? r.label : undefined },
+      { id: nextId.current++, kind: 'ai', text: r.reply, source: r.source, lines: [...r.done, ...r.skipped], error: r.status === 'error' || r.status === 'stale', label: applied ? r.label : undefined, after: applied ? r.project : undefined },
     ])
   }
 
-  // Only the newest change that is still on top of the undo history can be reverted.
-  const newestChange = [...msgs].reverse().find((m) => m.kind === 'ai' && m.label)?.id
+  // Revert undoes the top step, so it is offered only while the timeline is exactly what this message made and that step is
+  // still on top. After a manual undo and redo it is offered again; once reverted it shows "Reverted" until then.
+  const isReverted = (m: Msg & { kind: 'ai' }): boolean => !!m.reverted && getProject() !== m.after
+  const canRevert = (m: Msg & { kind: 'ai' }): boolean => !readOnly && !busy && getProject() === m.after && lastAiLabel === m.label
   const revert = (m: Msg & { kind: 'ai' }) => {
-    if (reverting.current || m.reverted || m.id !== newestChange || lastAiLabel !== m.label) return
+    if (reverting.current || !canRevert(m)) return
     reverting.current = true
     onUndo()
     setMsgs((all) => all.map((x) => (x.id === m.id && x.kind === 'ai' ? { ...x, reverted: true } : x)))
@@ -92,10 +111,10 @@ export function ChatPanel({ planId, readOnly, getProject, onApply, lastAiLabel, 
                 </ul>
               )}
               {m.label &&
-                (m.reverted ? (
+                (isReverted(m) ? (
                   <span className="cv-ed-chat-reverted muted small">{t('editor.chat.reverted')}</span>
                 ) : (
-                  <button type="button" className="btn btn-ghost btn-sm" title={t('editor.chat.revertHelp')} disabled={readOnly || busy || m.id !== newestChange || lastAiLabel !== m.label} onClick={() => revert(m)}>
+                  <button type="button" className="btn btn-ghost btn-sm" title={t('editor.chat.revertHelp')} disabled={!canRevert(m)} onClick={() => revert(m)}>
                     {t('editor.chat.revert')}
                   </button>
                 ))}
@@ -105,22 +124,25 @@ export function ChatPanel({ planId, readOnly, getProject, onApply, lastAiLabel, 
         <div ref={logEnd} />
       </div>
       <div className="cv-ed-chat-suggest">
-        {SUGGESTIONS.map((k) => (
-          <button key={k} type="button" className="btn btn-ghost btn-sm" disabled={disabled} onClick={() => send(t(k))}>{t(k)}</button>
+        {SUGGESTIONS.map((s) => (
+          <button key={s.key} type="button" className="btn btn-ghost btn-sm" disabled={off || busy} onClick={() => send(s.say)}>{t(s.key)}</button>
         ))}
       </div>
+      {!planId && <p className="muted small cv-ed-chat-ro">{t('editor.chat.noPlan')}</p>}
       {readOnly && <p className="muted small cv-ed-chat-ro">{t('editor.readOnly')}</p>}
       <form className="cv-ed-chat-form" onSubmit={(e) => { e.preventDefault(); void send(draft) }}>
         <input
+          ref={inputRef}
           type="text"
           value={draft}
           maxLength={500}
-          disabled={disabled}
+          disabled={off}
+          readOnly={busy}
           placeholder={t('editor.chat.placeholder')}
           aria-label={t('editor.chat.placeholder')}
           onChange={(e) => setDraft(e.target.value)}
         />
-        <button type="submit" className="btn btn-primary btn-sm" disabled={disabled || !draft.trim()}>{busy ? t('editor.chat.busy') : t('editor.chat.send')}</button>
+        <button type="submit" className="btn btn-primary btn-sm" disabled={off || busy || !draft.trim()}>{busy ? t('editor.chat.busy') : t('editor.chat.send')}</button>
       </form>
     </div>
   )

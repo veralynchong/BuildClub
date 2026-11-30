@@ -343,24 +343,32 @@ def check_tasks(out: TasksOut, notes: list[dict]) -> list[dict]:
 
 NUM = r"(\d+(?:\.\d+)?)"
 SECS = r"\s*(?:s|secs?|seconds?)\b"
+# A first cut needs a verb before it ("make the first cut"), or the sentence starts with it: "the first cut is too long, make it
+# under 20 seconds" is about length. Captions asked to go away are not asked for.
+FIRST_CUT = r"^\s*(?:first|rough) cut\b|\b(?:make|do|create|give|start|build|run|get)\s+(?:me\s+)?(?:the\s+|a\s+|my\s+)?(?:first|rough) cut|auto[- ]?edit|edit it for me|make the edit"
+NO_CAPTIONS = "".join(f"(?<!{v} )(?<!{v} the )" for v in ("remove", "delete", "hide", "turn off", "disable"))
 CHAT_RULES = (
-    (re.compile(r"first cut|rough cut|auto[- ]?edit|edit it for me|make the edit"), lambda m: ChatOp(op="first_cut"), "making the first cut from your takes"),
+    (re.compile(FIRST_CUT), lambda m: ChatOp(op="first_cut"), "making the first cut from your takes"),
     (re.compile(r"pause|silence|filler|\bums?\b"), lambda m: ChatOp(op="remove_pauses"), "removing the pauses"),
-    (re.compile(r"caption|subtitle"), lambda m: ChatOp(op="add_captions"), "adding captions"),
-    (re.compile(rf"(?:under|shorter than|less than|max(?:imum)?(?: of)?)\s+{NUM}{SECS}|{NUM}{SECS}\s+long"),
-     lambda m: ChatOp(op="fit_length", seconds=float(m.group(1) or m.group(2))), "fitting the video to {seconds:g} seconds"),
-    (re.compile(r"(?:remove|delete)\s+(?:the\s+)?clip\s+(\d+)"), lambda m: ChatOp(op="remove_clip", index=int(m.group(1))), "removing clip {index}"),
-    (re.compile(r"move\s+(?:the\s+)?clip\s+(\d+)\s+to\s+(?:position\s+)?(\d+)"),
+    (re.compile(NO_CAPTIONS + r"(?:caption|subtitle)"), lambda m: ChatOp(op="add_captions"), "adding captions"),
+    (re.compile(rf"(?:under|shorter than|less than|max(?:imum)?(?: of)?)\s+{NUM}{SECS}|{NUM}{SECS}\s+long|(?:trim|cut|shorten)\s+(?:it |the video )?to\s+{NUM}{SECS}|make it\s+{NUM}{SECS}"),
+     lambda m: ChatOp(op="fit_length", seconds=float(next(g for g in m.groups() if g))), "fitting the video to {seconds:g} seconds"),
+    (re.compile(r"(?:remove|delete)\s+(?:the\s+)?clip\s+(\d+)(?!\d|\.\d)"), lambda m: ChatOp(op="remove_clip", index=int(m.group(1))), "removing clip {index}"),
+    (re.compile(r"move\s+(?:the\s+)?clip\s+(\d+)\s+to\s+(?:position\s+)?(\d+)(?!\d|\.\d)"),
      lambda m: ChatOp(op="move_clip", from_=int(m.group(1)), to=int(m.group(2))), "moving clip {from_} to position {to}"),
 )
 
 
 def chat_rules(message: str) -> ChatOut:
-    """Keyword rules, ops in the order they appear in the message."""
-    found = []
+    """Keyword rules, ops in the order they appear in the message. A whole-video op said twice is one op."""
+    found, seen = [], set()
     for pattern, make, said in CHAT_RULES:
         for m in pattern.finditer(message.lower()):
             op = make(m)
+            if op.op in ("first_cut", "remove_pauses", "add_captions"):
+                if op.op in seen:
+                    continue
+                seen.add(op.op)
             found.append((m.start(), op, said.format(**op.model_dump())))
     found.sort(key=lambda x: x[0])
     if not found:
@@ -395,6 +403,8 @@ def check_chat(out: ChatOut, n: int) -> dict:
         elif o.op == "move_clip":
             if ok(o.from_) and ok(o.to) and o.from_ != o.to:
                 ops.append({"op": "move_clip", "from": o.from_, "to": o.to})
+            elif ok(o.from_) and o.from_ == o.to:
+                said.append(f"Clip {o.from_} is already at position {o.to}.")
             else:
                 bad_index(o.from_, o.to)
         elif o.op == "fit_length":
@@ -408,7 +418,8 @@ def check_chat(out: ChatOut, n: int) -> dict:
     if note and not ops:
         reply = clean(note, CHAT_REPLY)
     elif note:
-        reply = f"{clean(reply, CHAT_REPLY - len(note) - 1)} {note}".strip()
+        room = CHAT_REPLY - len(note) - 1
+        reply = f"{clean(reply, room)} {note}".strip() if room > 20 else clean(note, CHAT_REPLY)
     elif not ops:
         reply = reply or CAN_DO
     return {"reply": reply, "ops": ops}
@@ -494,6 +505,8 @@ def make_router(db, load, budget: Callable[[str, float], Optional[JSONResponse]]
             return {"source": "rules", **check_chat(chat_rules(message), len(clips))}
         payload = {"message": message, "clips": clips, "totalSeconds": round(num(project.get("totalSeconds")) or 0, 2)}
         result, source, bad = ai_call(ChatOut, chat_system, payload, "chat", lambda out: check_chat(out, len(clips)))
+        if bad is not None and bad.status_code == 502:  # the AI call failed (a budget refusal stays a 429): the demo still gets an answer
+            return {"source": "rules", **check_chat(chat_rules(message), len(clips))}
         return bad or {"source": source, **result}
 
     @router.post("/api/ideas/{idea_id}/edit/ai/rewrite-captions")

@@ -24,6 +24,8 @@ export interface OpsCtx {
 
 const MIN_F = Math.round(MIN_CLIP * FPS)
 const frameCount = (sec: number): number => Math.floor(sec * FPS + 1e-6)
+const sameClips = (a: EditProject, b: EditProject): boolean =>
+  a.clips.length === b.clips.length && a.clips.every((c, i) => c.id === b.clips[i].id && c.in === b.clips[i].in && c.out === b.clips[i].out)
 const round2 = (n: number): number => Math.round(n * 100) / 100
 
 // Shorten the longest clips first: the biggest cap L (in frames) with sum(min(len, L)) <= budget; shorter clips stay.
@@ -34,7 +36,8 @@ function fitLength(p: EditProject, seconds: number): { project: EditProject; don
   if (budget < p.clips.length * MIN_F) return { project: p, skipped: t('editor.chat.skip.tooShort', { n: p.clips.length }) }
   let cap = Math.max(...lens)
   while (cap > MIN_F && lens.reduce((s, l) => s + Math.min(l, cap), 0) > budget) cap--
-  const clips = p.clips.map((c, i) => (lens[i] > cap ? { ...c, out: c.in + cap / FPS } : c))
+  if (!lens.some((l) => l > cap)) return { project: p, done: t('editor.chat.done.fitLength', { sec: seconds }) }
+  const clips = p.clips.map((c, i) => (lens[i] > cap ? { ...c, out: (Math.round(c.in * FPS) + cap) / FPS } : c))
   return { project: { ...p, clips }, done: t('editor.chat.done.fitLength', { sec: seconds }) }
 }
 
@@ -53,7 +56,11 @@ export function applyOps(p: EditProject, ops: ChatOp[], ctx: OpsCtx): { project:
     } else if (o.op === 'remove_pauses') {
       const keeps = ctx.keeps ?? {}
       const before = project
-      for (const c of before.clips) if (keeps[c.id]) project = replaceWithRanges(project, c.id, keeps[c.id], ctx.newId)
+      for (const c of before.clips) {
+        if (!keeps[c.id]) continue
+        const cut = replaceWithRanges(project, c.id, keeps[c.id], ctx.newId)
+        if (!sameClips(cut, project)) project = cut // keeps that are the whole clip change nothing
+      }
       if (project !== before) done.push(t('editor.chat.done.removePauses'))
       else skipped.push(t(hasTakes(before) ? 'editor.chat.skip.noPauses' : 'editor.chat.skip.noTakes'))
     } else if (o.op === 'add_captions') {

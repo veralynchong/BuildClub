@@ -69,7 +69,7 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
     // No takes yet: the first cut says so and the timeline stays as it was.
     const c0 = await clips()
     const noTakes = await ask('Make the first cut')
-    L.ok('first cut with no takes: Upload takes first, timeline unchanged', /Upload takes first/.test(noTakes) && (await clips()) === c0 && (await page.getByRole('button', { name: 'Revert' }).count()) === 0, `clips ${c0} -> ${await clips()}; "${noTakes.replace(/\n/g, ' / ')}"`)
+    L.ok('first cut with no takes: asks for takes (server: 409 no footage), timeline unchanged', /Upload (takes|footage)/.test(noTakes) && (await clips()) === c0 && (await page.getByRole('button', { name: 'Revert' }).count()) === 0, `clips ${c0} -> ${await clips()}; "${noTakes.replace(/\n/g, ' / ')}"`)
     await snap('no-takes')
 
     // Three takes, one per shot, analysed locally.
@@ -99,14 +99,14 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
     await snap('first-cut')
 
     const short = await ask('Make it under 10 seconds')
-    const afterShort = await saved((p) => total(p) <= 10.05)
-    L.ok('under 10 seconds: total <= 10 s', total(afterShort) <= 10.05 && afterFirst.clips.length === afterShort.clips.length, `${total(afterFirst).toFixed(2)} s -> ${total(afterShort).toFixed(2)} s; "${short.replace(/\n/g, ' / ')}"`)
+    const afterShort = await saved((p) => total(p) <= 10 + 1e-6)
+    L.ok('under 10 seconds: total <= 10 s', total(afterShort) <= 10 + 1e-6 && afterFirst.clips.length === afterShort.clips.length, `${total(afterFirst).toFixed(2)} s -> ${total(afterShort).toFixed(2)} s; "${short.replace(/\n/g, ' / ')}"`)
     const reverts = page.getByRole('button', { name: 'Revert' })
     L.ok('only the newest change can be reverted', (await reverts.count()) === 2 && (await reverts.first().isDisabled()) && (await reverts.last().isEnabled()), '')
     await snap('under-10')
 
     await reverts.last().click()
-    const afterRevert = await saved((p) => total(p) > 10.05)
+    const afterRevert = await saved((p) => total(p) > 10 + 1e-6)
     L.ok('Revert goes back to the first-cut state', JSON.stringify(afterRevert.clips) === JSON.stringify(afterFirst.clips), `${total(afterRevert).toFixed(2)} s`)
     L.ok('message shows Reverted', (await page.getByText('Reverted', { exact: true }).count()) === 1, '')
     await snap('reverted')
@@ -119,7 +119,16 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
     await snap('remove-clip-double-click')
 
     // Unsupported: the reply lists what it can do, the timeline stays.
-    const unsupported = await ask('add a color wheel effect')
+    // While it works, typing in the (read-only) input must not reach the editor's own keys (Delete, S, Space).
+    await page.route('**/edit/ai/chat', async (route) => { await L.sleep(1500); await route.continue() })
+    const pendingAsk = ask('add a color wheel effect')
+    await page.waitForFunction(() => document.querySelector('.cv-ed-chat-form input')?.readOnly === true, null, { timeout: 10000 })
+    const during = await page.evaluate(() => ({ tag: document.activeElement?.tagName, ro: document.querySelector('.cv-ed-chat-form input').readOnly }))
+    for (const k of ['s', 'Space', 'Backspace', 'Delete']) await page.keyboard.press(k)
+    const unsupported = await pendingAsk
+    await page.unroute('**/edit/ai/chat')
+    const afterTyping = (await L.api(page, `/api/ideas/${ID}/edit`)).body.project
+    L.ok('typing while busy: input keeps focus, editor keys do nothing, no "timeline changed"', during.tag === 'INPUT' && during.ro && JSON.stringify(afterTyping.clips) === JSON.stringify(afterRm.clips) && !/timeline changed/.test(unsupported) && (await page.evaluate(() => document.activeElement?.tagName)) === 'INPUT', JSON.stringify(during))
     const afterUnsup = (await L.api(page, `/api/ideas/${ID}/edit`)).body.project
     L.ok('unsupported ask: lists what it can do, timeline unchanged', /first cut/i.test(unsupported) && JSON.stringify(afterUnsup.clips) === JSON.stringify(afterRm.clips), `"${unsupported.replace(/\n/g, ' / ')}"`)
     await snap('unsupported')
@@ -186,6 +195,16 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
     const end = Math.max(...done2.captions.speech.map((c) => c.end))
     L.ok('first cut and captions in one sentence: captions match the new clips', key(done2.clips) === key(card.clips) && end <= total(done2) + 0.1, `${done2.clips.length} clips ${total(done2).toFixed(2)} s, ${done2.captions.speech.length} caption entries ending at ${end.toFixed(2)} s; "${both.replace(/\n/g, ' / ')}"`)
     await snap('speech-first-cut-and-captions')
+
+    // A manual undo takes the step away: Revert must not stay on (and must not undo some other step), then Redo brings it back.
+    await page.mouse.click(1200, 400)
+    await page.keyboard.press('Control+z')
+    await L.sleep(800)
+    const revBtn = page.getByRole('button', { name: 'Revert' }).last()
+    const offAfterUndo = await revBtn.isDisabled()
+    await page.keyboard.press('Control+Shift+z')
+    await L.sleep(800)
+    L.ok('manual undo disables Revert; redo enables it again', offAfterUndo && (await revBtn.isEnabled()), `disabled after undo: ${offAfterUndo}`)
 
     L.ok('no page errors', errs.filter((e) => !/favicon|Failed to load resource/.test(e)).length === 0, errs.slice(0, 3).join(' | '))
   } catch (e) {

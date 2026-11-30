@@ -435,16 +435,18 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
   if (loadError) return <ErrorText text={loadError} />
   if (!project || !inputProps) return <p className="muted">{t('editor.loading')}</p>
 
-  const applyAi = (next: EditProject, label: string) => {
+  // True when the change went in (update is refused while an export is saving, for one).
+  const applyAi = (next: EditProject, label: string): boolean => {
     const before = current()
-    if (!before || next === before) return
+    if (!before || next === before) return false
     nextLabel.current = label
     update(next)
     if (current() !== next) {
       nextLabel.current = null
-      return
+      return false
     }
     setAiLog((l) => [label, ...l].slice(0, 8))
+    return true
   }
   const aiUndo = lastAi(hist.current)
   const undoAi = () => {

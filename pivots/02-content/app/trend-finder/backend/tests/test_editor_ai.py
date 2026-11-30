@@ -327,12 +327,40 @@ def test_chat_edit_rules_fallback(client, monkeypatch):
     assert chat(client, "first cut").json()["source"] == "rules"
 
 
+def test_chat_rules_edge_cases(client):
+    cases = {
+        "Remove the pauses and filler words": [{"op": "remove_pauses"}],  # one op, not two
+        "trim it to 15 seconds": [{"op": "fit_length", "seconds": 15}],
+        "make it 15 seconds": [{"op": "fit_length", "seconds": 15}],
+        "remove clip 1.5": [],
+        "remove the captions": [],
+        "delete the subtitles": [],
+        "the first cut is too long, make it under 20 seconds": [{"op": "fit_length", "seconds": 20}],
+        "first cut": [{"op": "first_cut"}],
+        "Please make the first cut and add captions": [{"op": "first_cut"}, {"op": "add_captions"}],
+        "remove clip 1 and remove clip 2": [{"op": "remove_clip", "index": 1}, {"op": "remove_clip", "index": 2}],
+    }
+    for message, ops in cases.items():
+        r = chat(client, message).json()
+        assert r["ops"] == ops, message
+    assert chat(client, "Remove the pauses and filler words").json()["reply"] == "Removing the pauses."
+
+
+def test_chat_check_says_when_a_move_goes_nowhere_and_survives_a_long_note(client, monkeypatch):
+    claude_on(monkeypatch, editor_ai.ChatOut(reply="Moving.", ops=[op("move_clip", from_=2, to=2), op("add_captions")]))
+    r = chat(client, "move clip 2 to 2 and captions").json()
+    assert r["ops"] == [{"op": "add_captions"}] and "already at position 2" in r["reply"]
+    long = editor_ai.check_chat(editor_ai.ChatOut(reply="x" * 400, ops=[op("add_captions")] + [op("remove_clip", index=900 + i) for i in range(40)]), 3)
+    assert long["ops"] == [{"op": "add_captions"}] and 0 < len(long["reply"]) <= editor_ai.CHAT_REPLY
+
+
 def test_chat_edit_budget(client, monkeypatch):
     def boom(*a):
         raise RuntimeError("down")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
     monkeypatch.setattr(editor_ai, "ask", boom)
-    assert chat(client, "first cut").status_code == 502
+    r = chat(client, "first cut")  # a failed AI call answers from the rules; only the budget refusal is an error
+    assert r.status_code == 200 and r.json()["source"] == "rules" and r.json()["ops"] == [{"op": "first_cut"}]
     monkeypatch.setattr(server, "DAILY_CLAUDE_USD", 0.0)
     assert chat(client, "first cut").status_code == 429
 

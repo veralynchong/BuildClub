@@ -5,7 +5,7 @@ import { t } from '../i18n.ts'
 import type { Clip, EditProject, SpeechCaption } from './types.ts'
 import { NotReady, type AnswerSource, type ClipSuggestions, type FirstCut, type Speech } from './aiApi.ts'
 import { applyOps, projectSummary, type ChatOp, type OpsCtx } from './chatOps.ts'
-import { PAD_DEFAULT, nextClipId } from './aiEdit.ts'
+import { PAD_DEFAULT, nextClipId, speechKey, withSpeechCaptions } from './aiEdit.ts'
 
 export interface ChatAnswer {
   source: AnswerSource
@@ -29,6 +29,7 @@ export interface ChatResult {
   done: string[]
   skipped: string[]
   label?: string // the undo step's name, when the timeline changed
+  project?: EditProject // and the timeline it made
 }
 
 export interface ChatRunner {
@@ -47,9 +48,9 @@ async function fetchCtx(op: ChatOp, project: EditProject, f: ChatFetchers): Prom
   if (op.op === 'first_cut') {
     try {
       const cut = await f.firstCut(PAD_DEFAULT)
-      if (cut.clips.length > 0) ctx.firstCut = cut // none, or not analysed yet: applyOps says to upload takes first
-    } catch {
-      /* same as no takes */
+      if (cut.clips.length > 0) ctx.firstCut = cut // none: applyOps says to upload takes first
+    } catch (e) {
+      if (!(e instanceof NotReady)) throw e // takes still being analysed count as no takes; any other error is shown
     }
   } else if (op.op === 'remove_pauses') {
     const keeps: Record<string, number[][]> = {}
@@ -58,7 +59,13 @@ async function fetchCtx(op: ChatOp, project: EditProject, f: ChatFetchers): Prom
       try {
         const s = await f.suggestions(c.source.id, c.in, c.out, PAD_DEFAULT)
         const removals = s.cleanup.filter((i) => i.type === 'silence' || i.type === 'filler').map((i): [number, number] => [i.start, i.end])
-        if (removals.length > 0) keeps[c.id] = await f.keeps(c.in, c.out, removals, PAD_DEFAULT)
+        if (removals.length === 0) continue
+        // The same cut the transcript and the markers make: a short gap can be closed up by the usual air around a cut,
+        // so it is tried again with one frame; a clip that still comes back whole is left alone.
+        const whole = (k: number[][]) => k.length === 1 && Math.abs(k[0][0] - c.in) < 1e-3 && Math.abs(k[0][1] - c.out) < 1e-3
+        let k = await f.keeps(c.in, c.out, removals, PAD_DEFAULT)
+        if (whole(k)) k = await f.keeps(c.in, c.out, removals, 1)
+        if (!whole(k)) keeps[c.id] = k
       } catch (e) {
         if (!(e instanceof NotReady)) throw e // a take still being analysed is left alone
       }
@@ -74,9 +81,28 @@ async function fetchCtx(op: ChatOp, project: EditProject, f: ChatFetchers): Prom
   return ctx
 }
 
+// Clip numbers in a message mean the timeline the backend saw (`before`), not the one the earlier ops have left: they are turned
+// into clip ids first and found again in the running project; a clip that is gone (say, after a first cut) is skipped.
+function resolve(op: ChatOp, before: EditProject, running: EditProject): { op: ChatOp } | { skip: string } {
+  const now = (n: number): number => {
+    const id = before.clips[n - 1]?.id
+    return id === undefined ? -1 : running.clips.findIndex((c) => c.id === id)
+  }
+  if (op.op === 'remove_clip') {
+    const i = now(op.index)
+    return i < 0 ? { skip: t('editor.chat.skip.noClip', { n: op.index }) } : { op: { op: 'remove_clip', index: i + 1 } }
+  }
+  if (op.op === 'move_clip') {
+    const from = now(op.from)
+    const to = now(op.to)
+    return from < 0 || to < 0 ? { skip: t('editor.chat.skip.cannotMove', { from: op.from, to: op.to }) } : { op: { op: 'move_clip', from: from + 1, to: to + 1 } }
+  }
+  return { op }
+}
+
 export function createChatRunner(deps: {
   getProject: () => EditProject | null
-  apply: (next: EditProject, label: string) => void
+  apply: (next: EditProject, label: string) => boolean // false: the editor refused the change (it is saving or exporting)
   fetchers: ChatFetchers
 }): ChatRunner {
   let busy = false // a flag, not React state: two clicks in the same tick must still be one request
@@ -90,17 +116,32 @@ export function createChatRunner(deps: {
       let running = before
       const done: string[] = []
       const skipped: string[] = []
-      for (const op of answer.ops) {
-        const r = applyOps(running, [op], await fetchCtx(op, running, deps.fetchers))
-        running = r.project
-        done.push(...r.done)
-        skipped.push(...r.skipped)
+      for (const asked of answer.ops) {
+        const r = resolve(asked, before, running)
+        if ('skip' in r) {
+          skipped.push(r.skip)
+          continue
+        }
+        const out = applyOps(running, [r.op], await fetchCtx(r.op, running, deps.fetchers))
+        running = out.project
+        done.push(...out.done)
+        skipped.push(...out.skipped)
+      }
+      // Speech captions made for the old clips would now be off: make them again for the new ones, in the same step.
+      if (running !== before && running.captions.source === 'speech' && running.captions.speechKey !== speechKey(running)) {
+        try {
+          const c = await deps.fetchers.captions(running.clips)
+          if (c.status === 'ok' && c.entries.length > 0) running = withSpeechCaptions(running, c.entries)
+          else skipped.push(t('editor.chat.skip.captionsStale'))
+        } catch {
+          skipped.push(t('editor.chat.skip.captionsStale'))
+        }
       }
       if (deps.getProject() !== before) return { status: 'stale', source: answer.source, reply: t('editor.chat.stale'), done: [], skipped: [] }
       if (running === before) return { status: 'unchanged', source: answer.source, reply: answer.reply, done, skipped }
       const label = aiLabel(answer.reply, done)
-      deps.apply(running, label)
-      return { status: 'applied', source: answer.source, reply: answer.reply, done, skipped, label }
+      if (!deps.apply(running, label)) return { status: 'error', reply: t('editor.chat.err.notApplied'), done: [], skipped: [] }
+      return { status: 'applied', source: answer.source, reply: answer.reply, done, skipped, label, project: running }
     } catch (e) {
       return { status: 'error', reply: text(e), done: [], skipped: [] }
     } finally {
