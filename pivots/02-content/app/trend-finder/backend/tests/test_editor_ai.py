@@ -271,3 +271,116 @@ def test_pure_helpers():
     assert len(editor_ai.clean("word " * 50, 30)) <= 30
     assert editor_ai.tighten_rules("Um, the the cat") == "the cat"
     assert editor_ai.tag_of("crispy tofu") == "#CrispyTofu"
+
+
+# ---- chat edit ----
+
+PROJECT = {"clips": [{"index": i, "shotId": f"s{i}", "seconds": 3.0} for i in (1, 2, 3)], "totalSeconds": 9.0}
+
+
+def chat(client, message, project=PROJECT, idea="ia"):
+    return client.post(url("chat", idea), json={"message": message, "project": project})
+
+
+def op(name, **kw):
+    return editor_ai.ChatOp(op=name, **kw)
+
+
+def test_chat_edit_first_cut(client, monkeypatch):
+    calls = claude_on(monkeypatch, editor_ai.ChatOut(reply="Making the first cut from your takes.", ops=[op("first_cut")]))
+    r = chat(client, "Make the first cut")
+    assert r.status_code == 200
+    assert r.json() == {"source": "ai", "reply": "Making the first cut from your takes.", "ops": [{"op": "first_cut"}]}
+    tag, payload = calls[0]
+    assert tag == "chat" and payload["message"] == "Make the first cut" and len(payload["clips"]) == 3 and payload["totalSeconds"] == 9.0
+    assert spent() == editor_ai.CALL_USD
+
+
+def test_chat_edit_ai_ops_keep_only_their_own_keys_and_cap_at_five(client, monkeypatch):
+    ops = [op("remove_clip", index=2), op("move_clip", from_=1, to=3), op("fit_length", seconds=12.5), op("add_captions"),
+           op("remove_pauses"), op("first_cut")]
+    claude_on(monkeypatch, editor_ai.ChatOut(reply="Doing it.", ops=ops))
+    assert chat(client, "do lots").json()["ops"] == [{"op": "remove_clip", "index": 2}, {"op": "move_clip", "from": 1, "to": 3},
+                                                       {"op": "fit_length", "seconds": 12.5}, {"op": "add_captions"}, {"op": "remove_pauses"}]
+
+
+def test_chat_edit_unsupported_returns_no_ops(client, monkeypatch):
+    r = chat(client, "add a color wheel effect").json()
+    assert r["source"] == "rules" and r["ops"] == [] and "first cut" in r["reply"] and "captions" in r["reply"]
+    claude_on(monkeypatch, editor_ai.ChatOut(reply="", ops=[]))
+    r = chat(client, "add a color wheel effect").json()
+    assert r["source"] == "ai" and r["ops"] == [] and "I can" in r["reply"]
+
+
+def test_chat_edit_rules_fallback(client, monkeypatch):
+    cases = {"first cut": [{"op": "first_cut"}], "Please auto edit it": [{"op": "first_cut"}],
+             "remove the pauses": [{"op": "remove_pauses"}], "cut the ums": [{"op": "remove_pauses"}],
+             "add captions": [{"op": "add_captions"}], "make it shorter than 12 seconds": [{"op": "fit_length", "seconds": 12}],
+             "Make it under 10 seconds": [{"op": "fit_length", "seconds": 10}],
+             "delete clip 2": [{"op": "remove_clip", "index": 2}], "move clip 1 to position 3": [{"op": "move_clip", "from": 1, "to": 3}],
+             "Add subtitles and remove silence": [{"op": "add_captions"}, {"op": "remove_pauses"}]}
+    for message, ops in cases.items():
+        r = chat(client, message).json()
+        assert r["source"] == "rules" and r["ops"] == ops, message
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    monkeypatch.setenv("REMAKE_DEMO", "1")
+    assert chat(client, "first cut").json()["source"] == "rules"
+
+
+def test_chat_rules_edge_cases(client):
+    cases = {
+        "Remove the pauses and filler words": [{"op": "remove_pauses"}],  # one op, not two
+        "trim it to 15 seconds": [{"op": "fit_length", "seconds": 15}],
+        "make it 15 seconds": [{"op": "fit_length", "seconds": 15}],
+        "remove clip 1.5": [],
+        "remove the captions": [],
+        "delete the subtitles": [],
+        "the first cut is too long, make it under 20 seconds": [{"op": "fit_length", "seconds": 20}],
+        "first cut": [{"op": "first_cut"}],
+        "Please make the first cut and add captions": [{"op": "first_cut"}, {"op": "add_captions"}],
+        "remove clip 1 and remove clip 2": [{"op": "remove_clip", "index": 1}, {"op": "remove_clip", "index": 2}],
+    }
+    for message, ops in cases.items():
+        r = chat(client, message).json()
+        assert r["ops"] == ops, message
+    assert chat(client, "Remove the pauses and filler words").json()["reply"] == "Removing the pauses."
+
+
+def test_chat_check_says_when_a_move_goes_nowhere_and_survives_a_long_note(client, monkeypatch):
+    claude_on(monkeypatch, editor_ai.ChatOut(reply="Moving.", ops=[op("move_clip", from_=2, to=2), op("add_captions")]))
+    r = chat(client, "move clip 2 to 2 and captions").json()
+    assert r["ops"] == [{"op": "add_captions"}] and "already at position 2" in r["reply"]
+    long = editor_ai.check_chat(editor_ai.ChatOut(reply="x" * 400, ops=[op("add_captions")] + [op("remove_clip", index=900 + i) for i in range(40)]), 3)
+    assert long["ops"] == [{"op": "add_captions"}] and 0 < len(long["reply"]) <= editor_ai.CHAT_REPLY
+
+
+def test_chat_edit_budget(client, monkeypatch):
+    def boom(*a):
+        raise RuntimeError("down")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    monkeypatch.setattr(editor_ai, "ask", boom)
+    r = chat(client, "first cut")  # a failed AI call answers from the rules; only the budget refusal is an error
+    assert r.status_code == 200 and r.json()["source"] == "rules" and r.json()["ops"] == [{"op": "first_cut"}]
+    monkeypatch.setattr(server, "DAILY_CLAUDE_USD", 0.0)
+    assert chat(client, "first cut").status_code == 429
+
+
+def test_chat_edit_rejects_bad_index(client, monkeypatch):
+    claude_on(monkeypatch, editor_ai.ChatOut(reply="Removing clip 7.", ops=[op("remove_clip", index=7), op("move_clip", from_=2, to=2),
+                                                                         op("fit_length", seconds=500)]))
+    r = chat(client, "remove clip 7").json()
+    assert r["ops"] == [] and "There is no clip 7" in r["reply"] and "3 clips" in r["reply"]
+    claude_on(monkeypatch, editor_ai.ChatOut(reply="Adding captions.", ops=[op("add_captions"), op("remove_clip", index=0)]))
+    r = chat(client, "captions and remove clip 0").json()
+    assert r["ops"] == [{"op": "add_captions"}] and "Adding captions." in r["reply"] and "There is no clip 0" in r["reply"]
+    # zero clips (missing project): index ops are dropped, whole-video ops stay
+    r = client.post(url("chat"), json={"message": "remove clip 1 and add captions"}).json()
+    assert r["ops"] == [{"op": "add_captions"}] and "empty" in r["reply"]
+
+
+def test_chat_edit_rejects_bad_message_and_unknown_plan(client):
+    for message in ("", "   ", "x" * 501, None, 5):
+        assert chat(client, message).status_code == 422, message
+    assert client.post(url("chat"), json={}).status_code == 422
+    assert chat(client, "first cut", idea="nope").status_code == 404
+    assert chat(client, "first cut", idea="iw").status_code == 409

@@ -50,6 +50,7 @@ import { clipPartLabel } from './clipName'
 import { ErrorText } from '../ErrorText'
 import { ExportBar } from './ExportBar'
 import { Transcript } from './Transcript'
+import { ChatPanel } from './ChatPanel'
 import { selectionCuts, selectionLabel, setWordFix, transcriptGroups, type TakeSpeech } from '../../lib/editor/transcript'
 
 interface Props {
@@ -130,7 +131,7 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
   const tlScroll = useRef<HTMLDivElement>(null)
   const [showMarks, setShowMarks] = useState(true) // AI markers on the video lane
   const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set()) // markers dismissed with Keep (this session only)
-  const [leftTab, setLeftTab] = useState<'shots' | 'transcript'>('shots')
+  const [leftTab, setLeftTab] = useState<'shots' | 'transcript' | 'chat'>('shots')
 
   // Undo and redo: every change to the project is recorded, whichever tool made it. An AI change carries its name, so
   // the AI tab can offer "Undo last AI change" while it is still the last step.
@@ -434,16 +435,18 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
   if (loadError) return <ErrorText text={loadError} />
   if (!project || !inputProps) return <p className="muted">{t('editor.loading')}</p>
 
-  const applyAi = (next: EditProject, label: string) => {
+  // True when the change went in (update is refused while an export is saving, for one).
+  const applyAi = (next: EditProject, label: string): boolean => {
     const before = current()
-    if (!before || next === before) return
+    if (!before || next === before) return false
     nextLabel.current = label
     update(next)
     if (current() !== next) {
       nextLabel.current = null
-      return
+      return false
     }
     setAiLog((l) => [label, ...l].slice(0, 8))
+    return true
   }
   const aiUndo = lastAi(hist.current)
   const undoAi = () => {
@@ -629,8 +632,13 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
           <div className="cv-ed-ptabs" role="tablist" aria-label={t('editor.left.tabs')}>
             <button type="button" role="tab" className="cv-ed-ptab" aria-selected={leftTab === 'shots'} id="cv-ed-ltab-shots" aria-controls="cv-ed-lpanel-shots" onClick={() => setLeftTab('shots')}>{t('editor.shots.title')}</button>
             <button type="button" role="tab" className="cv-ed-ptab" aria-selected={leftTab === 'transcript'} id="cv-ed-ltab-transcript" aria-controls="cv-ed-lpanel-transcript" onClick={() => setLeftTab('transcript')}>{t('editor.tr.title')}</button>
+            <button type="button" role="tab" className="cv-ed-ptab" aria-selected={leftTab === 'chat'} id="cv-ed-ltab-chat" aria-controls="cv-ed-lpanel-chat" onClick={() => setLeftTab('chat')}>{t('editor.chat.tab')}</button>
           </div>
-          {leftTab === 'shots' ? (
+          {/* The chat stays mounted (just hidden) so the conversation survives a tab switch. */}
+          <div className="cv-ed-left-body" role="tabpanel" id="cv-ed-lpanel-chat" aria-labelledby="cv-ed-ltab-chat" hidden={leftTab !== 'chat'}>
+            <ChatPanel planId={planId} readOnly={locked} getProject={current} onApply={applyAi} lastAiLabel={aiUndo?.label ?? null} onUndo={undoAi} />
+          </div>
+          {leftTab === 'chat' ? null : leftTab === 'shots' ? (
             <div className="cv-ed-left-body" role="tabpanel" id="cv-ed-lpanel-shots" aria-labelledby="cv-ed-ltab-shots">
               <ShotClips uploads={uploads} shots={filled} project={project} sources={shotSources} error={sourceError} gens={gens} takes={allTakes} planId={planId} onTakes={setFreshTakes} full={full} locked={locked} timeline={timeline} selected={selected} onSelect={pick} />
             </div>
