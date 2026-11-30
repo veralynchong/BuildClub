@@ -104,6 +104,13 @@ export function createPreparedDataWithClock(local: Storage, _session: Storage, n
   const researchKey = 'trend-finder.research.v4'
   const slotsKey = 'trend-finder.research-slots.v2'
   const readLocal = (key: string): unknown[] => { try { const v = JSON.parse(local.getItem(key) ?? 'null'); return Array.isArray(v) ? v : [] } catch { return [] } }
+  // 30 Nov 2026: sessions saved by an older build still hold the six '.sample' Video 1 rows, which can't be picked.
+  // Drop them so an old guideSession link shows the same empty Video 1 as a fresh one.
+  try {
+    const kept = readLocal(researchKey) as ResearchEntry[]
+    const clean = kept.filter((e) => !(e.slotId === ids.slotId && String(e.account ?? '').endsWith('.sample')))
+    if (clean.length !== kept.length) local.setItem(researchKey, JSON.stringify(clean))
+  } catch { /* malformed storage is left to the native store */ }
   const projects = preparedResearchProjects(local, bootstrap.local[researchKey], bootstrap.local['trend-finder.research-slots.v2'] as ResearchSlot[])
   bootstrap.local[researchKey] = projects.rows
   bootstrap.local['trend-finder.research-slots.v2'] = projects.slots
