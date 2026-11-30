@@ -1,7 +1,8 @@
 import type { Format, SavedIdea, Video } from '../types'
-import { t } from '../lib/i18n'
+import { getActiveLang, t } from '../lib/i18n'
 import { Thumb } from './Thumb'
-import { dueLabel, planName } from './plans/moves'
+import { planName } from './plans/moves'
+import { dueText, uniqueById } from '../lib/pickList'
 
 interface Props {
   clientName: string
@@ -36,16 +37,17 @@ export function BoardPick(p: Props) {
         </div>
       ) : (
         <ul className="board-list">
-          {p.plans.map((idea) => {
+          {uniqueById(p.plans).map((idea) => {
             const v = p.videoById.get(idea.videoId)
             if (!v) return null
+            const due = dueText(idea.dueDate, getActiveLang())
             return (
               <li key={idea.id}>
                 <button type="button" className="board-card" style={{ width: '100%', textAlign: 'left' }} onClick={() => p.onPick(idea.id)}>
                   <Thumb video={v} />
                   <div className="board-card-body">
                     <strong>{planName(v, p.formatById.get(v.formatId))}</strong>
-                    <span className="small">{t('shell.canvasPick.due', { date: dueLabel(idea.dueDate) })}</span>
+                    {due && <span className="small">{t('shell.canvasPick.due', { date: due })}</span>}
                   </div>
                 </button>
               </li>

@@ -82,7 +82,7 @@ import type { AppContextValue } from './lib/appContext'
 import { ShortlistBoard } from './components/ShortlistBoard'
 import { CanvasPick } from './components/CanvasPick'
 import { BoardPick } from './components/BoardPick'
-import { approvedPlans, boardPlans } from './lib/canvasPick'
+import { approvedPlans, boardPlans, storyboardTarget } from './lib/canvasPick'
 import type { CanvasContext as CanvasResource, Workspace as CanvasWorkspace } from './lib/canvas/resource'
 import { hasMissingLegacyPlan } from './lib/canvas/resource'
 import { readFullscreen, writeFullscreen } from './lib/canvas/shell'
@@ -109,7 +109,7 @@ import { ClientHome } from './components/ClientHome'
 import { ResearchScreen } from './components/research/ResearchScreen'
 import type { RowPick } from './components/research/ResearchScreen'
 import { SaveToVideo } from './components/research/SaveToVideo'
-import { entryFromVideo, newSlot, planDueDate, planHasWork, planOf, researchId, researchStatus, slotSummary, videoFromLink, withPlanRows } from './lib/research'
+import { entryFromVideo, newSlot, planDueDate, planHasWork, planOf, researchId, researchStatus, slotSummary, videoFromLink, withPlanRows, withTypedTitle } from './lib/research'
 import type { LinkInput, ResearchEntry } from './lib/research'
 
 // The platforms Find ideas can search, offered by Research's "Add from link".
@@ -1364,12 +1364,27 @@ export default function App() {
   const planRow = (rowId: string, open = true) => {
     const row = research.find((e) => e.id === rowId)
     if (!row) return
-    const due = planDueDate(
-      researchSlots.find((s) => s.id === row.slotId && s.clientId === row.clientId),
-      inTwoWeeks(),
-    )
-    if (videoById.has(row.videoId) || hasPlan(row.videoId)) return planNow(row.videoId, undefined, open, due)
-    const { video, format } = videoFromLink(rowLink(row))
+    const slot = researchSlots.find((s) => s.id === row.slotId && s.clientId === row.clientId)
+    const due = planDueDate(slot, inTwoWeeks())
+    // The title typed for the video (the row's hook, else its slot's topic, else a caption) goes onto a link
+    // video that still carries its URL.
+    const typed = row.hook || slot?.topic || row.title || ''
+    if (videoById.has(row.videoId) || hasPlan(row.videoId)) {
+      setLiveStore((prev) => {
+        const v = prev.videos.find((x) => x.id === row.videoId)
+        const f = v && prev.formats.find((x) => x.id === v.formatId)
+        if (!v || !f) return prev
+        const titled = withTypedTitle(v, f, typed)
+        if (titled.video === v) return prev
+        return {
+          videos: prev.videos.map((x) => (x === v ? titled.video : x)),
+          formats: prev.formats.map((x) => (x === f ? titled.format : x)),
+        }
+      })
+      return planNow(row.videoId, undefined, open, due)
+    }
+    const made = videoFromLink(rowLink(row))
+    const { video, format } = withTypedTitle(made.video, made.format, typed)
     const restored = { ...video, id: row.videoId }
     setLiveStore((prev) => ({
       videos: [restored, ...prev.videos.filter((x) => x.id !== restored.id)],
@@ -1595,8 +1610,14 @@ export default function App() {
       const plans = boardPlans(shownIdeas, client.id)
       return plans.length === 1 ? openPlanBoard(plans[0].id) : setView('boardPick')
     }
-    // 30 Nov 2026 demo: the sidebar "Storyboard" opens the plan's canvas again; the shot grid stays reachable from the plan screen.
-    if (v === 'storyboard' || v === 'canvas') {
+    // The sidebar "Storyboard" is the shot grid (the 15 Nov beta version), not the freeform canvas.
+    if (v === 'storyboard') {
+      const target = storyboardTarget(boardPlans(shownIdeas, client.id))
+      if (target === 'pick') return setView('storyboardPick')
+      if (view === 'storyboard' && canvasContext?.resource.kind === 'legacy-plan' && canvasContext.resource.id === target.open) return
+      return withCanvasLeave(() => openStoryboard(target.open))
+    }
+    if (v === 'canvas') {
       const plans = boardPlans(shownIdeas, client.id)
       if (plans.length === 1) {
         if (view === 'canvas' && !canvasEditor && canvasContext?.resource.kind === 'legacy-plan' && canvasContext.resource.id === plans[0].id) return
@@ -2269,7 +2290,7 @@ export default function App() {
               backLabel={backLabel[planFrom]}
               // Beta: the approved plan goes on to the storyboard, not the old node canvas; the cut panel's
               // "Make the video" still opens the editor.
-              onOpenCanvas={(editor) => (editor ? openCanvas(planIdea, planFormat.shotList, true) : openPlanCanvas(planIdea.id))}
+              onOpenCanvas={(editor) => (editor ? openCanvas(planIdea, planFormat.shotList, true) : openStoryboard(planIdea.id))}
               onFindMore={planAnother}
               onPlanAnother={planAnother}
               onGoApprovals={() => setView('shortlist')} // stream B: the board replaces Approvals

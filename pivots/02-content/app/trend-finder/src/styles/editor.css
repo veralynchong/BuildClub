@@ -352,7 +352,9 @@
 .cv-ed-pro .cv-ed-player > div:first-child { height: 100%; max-height: 100%; box-shadow: var(--ed-frame-shadow); background: #000; }
 .cv-ed-pro .cv-ed-side { display: flex; flex-direction: column; gap: 0; min-height: 0; padding: 0; overflow: hidden; background: var(--ed-panel); border-left: 1px solid var(--ed-line); }
 .cv-ed-pro .cv-ed-panel { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px; gap: 12px; }
-.cv-ed-pro .cv-ed-export-pop { top: 8px; right: 8px; width: 380px; max-height: calc(100% - 16px); padding: 12px; background: var(--ed-panel); border: 1px solid var(--ed-line-strong); border-radius: var(--radius); box-shadow: var(--shadow-md); }
+/* Opens over the inspector column, beside the player, so the preview stays visible; it may run down over the timeline's
+   top edge so "Export the video" and the lines under it show whole. */
+.cv-ed-pro .cv-ed-export-pop { top: 0; left: 100%; right: auto; width: 380px; max-height: min(680px, calc(100vh - 96px)); padding: 12px; background: var(--ed-panel); border: 1px solid var(--ed-line-strong); border-radius: var(--radius); box-shadow: var(--shadow-md); }
 
 /* inspector tabs: icon over a short label, one compact strip */
 .cv-ed-pro .cv-ed-tabs { flex: none; display: grid; grid-template-columns: repeat(7, auto); gap: 0; border-bottom: 1px solid var(--ed-line); background: var(--ed-bg); overflow: visible; }
@@ -588,3 +590,21 @@
   background-size: 20px 20px;
 }
 :root[data-ui="altitude"] .cv-ed-pro .cv-ed-player > div:first-child { border-radius: var(--radius); overflow: hidden; }
+
+/* AI chat (left panel's third tab) */
+.cv-ed-chat { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; padding: 0 10px; }
+.cv-ed-chat-log { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
+.cv-ed-chat-hint { margin: 0; line-height: 1.5; }
+.cv-ed-chat-msg { max-width: 92%; padding: 8px 10px; border-radius: var(--radius-sm); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.cv-ed-chat-msg p { margin: 0; }
+.cv-ed-chat-msg ul { margin: 6px 0 0; padding-left: 16px; color: var(--ed-muted); }
+.cv-ed-chat-msg .btn { margin-top: 6px; }
+.cv-ed-chat-msg[data-who="user"] { align-self: flex-end; background: var(--ed-accent-soft); color: var(--ed-accent-soft-fg); }
+.cv-ed-chat-msg[data-who="ai"] { align-self: flex-start; background: var(--ed-panel-2); border: 1px solid var(--ed-line); color: var(--ed-fg); }
+.cv-ed-chat-msg[data-error] { border-color: var(--ed-no); background: var(--ed-no-soft); }
+.cv-ed-chat-msg .cv-badge { margin: 0 0 4px; display: inline-block; }
+.cv-ed-chat-suggest { flex: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.cv-ed-chat-form { flex: none; display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; }
+.cv-ed-chat-form .btn { align-self: flex-end; }
+.cv-ed-chat-form input { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--ed-line-strong); border-radius: var(--radius-sm); background: var(--ed-panel); color: var(--ed-fg); }
+.cv-ed-chat-ro { margin: 0; }

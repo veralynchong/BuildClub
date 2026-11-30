@@ -24,10 +24,11 @@
 @keyframes drawer-in { from { transform: translateX(28px); opacity: 0; } }
 @keyframes drawer-out { to { transform: translateX(28px); opacity: 0; } }
 
-.drawer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-xl); padding: 22px 24px 18px; border-bottom: 1px solid var(--line); }
+.drawer-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-xl); padding: 24px; }
 .drawer-head > div { display: grid; gap: var(--space-xs); min-width: 0; }
 .drawer-head h2 { font-size: var(--text-h2); overflow-wrap: anywhere; }
-.drawer-body { flex: 1; overflow-y: auto; padding: 24px; display: grid; gap: var(--space-4xl); align-content: start; }
+/* No top padding: the title bar's 24px bottom padding is the gap above the video, so the title sits centred between the edge and the video. */
+.drawer-body { flex: 1; overflow-y: auto; padding: 0 24px 24px; display: grid; gap: var(--space-4xl); align-content: start; }
 .drawer-body > * { min-width: 0; }
 .drawer-foot {
   display: flex; gap: var(--space-md); justify-content: flex-end; flex-wrap: wrap; padding: 14px 24px;
@@ -175,6 +176,10 @@
 .plan-sec-note { margin-top: calc(var(--space-sm) - var(--space-xl)); }
 
 /* Shots as storyboard frames: a numbered frame, "Shot n", then what it is. They wrap into rows. */
+.breakdown-stages { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-base); }
+.breakdown-stage { display: inline-flex; gap: 6px; align-items: baseline; color: var(--muted, inherit); opacity: 0.6; }
+.breakdown-stage.is-done { opacity: 1; }
+.breakdown-stage.is-working { opacity: 1; font-weight: 600; }
 .shot-frames { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap: var(--space-base); }
 .shot-frames:empty { display: none; }
 .shot-frame {

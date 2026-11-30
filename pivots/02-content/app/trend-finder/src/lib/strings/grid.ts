@@ -22,7 +22,8 @@ export const en = {
   'grid.generatingSlow': 'Images can take up to 2 minutes.',
   'grid.changed': 'Changed · not regenerated',
   'grid.refine': 'Refine',
-  'grid.regenerate': 'Regenerate {price}',
+  'grid.regenerate': 'Regenerate',
+  'grid.regenerateCost': 'Costs {price}',
   'grid.readOnly': 'Approve the plan to make frames.',
   'grid.approve': 'Approve plan',
   'grid.lineLocked': 'The line comes from the approved plan.',
@@ -57,7 +58,7 @@ export const en = {
   'grid.f.none': '—',
   'grid.model': 'Model {name} · {range}',
   'grid.noAuto': 'Changing fields never regenerates by itself.',
-  'grid.regenerateFrame': 'Regenerate this frame {price}',
+  'grid.regenerateFrame': 'Regenerate this frame',
 }
 
 export const zhHant: Record<keyof typeof en, string> = {
@@ -82,7 +83,8 @@ export const zhHant: Record<keyof typeof en, string> = {
   'grid.generatingSlow': '圖片最多可能需要 2 分鐘。',
   'grid.changed': '已修改 · 還沒重產',
   'grid.refine': '調整',
-  'grid.regenerate': '重新產生 {price}',
+  'grid.regenerate': '重新產生',
+  'grid.regenerateCost': '費用 {price}',
   'grid.readOnly': '請先核准企劃，才能產生畫面。',
   'grid.approve': '核准企劃',
   'grid.lineLocked': '台詞來自已核准的企劃。',
@@ -117,5 +119,5 @@ export const zhHant: Record<keyof typeof en, string> = {
   'grid.f.none': '—',
   'grid.model': '模型 {name} · {range}',
   'grid.noAuto': '改欄位不會自動重產，按重新產生才會更新畫面。',
-  'grid.regenerateFrame': '重新產生這一格 {price}',
+  'grid.regenerateFrame': '重新產生這一格',
 }

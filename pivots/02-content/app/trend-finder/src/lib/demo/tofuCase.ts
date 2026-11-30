@@ -117,7 +117,7 @@ const otherAssets: DemoAsset[] = [
 // No fresh-AI batch or provider is consulted.
 export const tofuCase: DemoCase = {
   "id": "ever-green-tofu",
-  "title": "Ever Green — Silken Tofu Okonomiyaki",
+  "title": "Silken Tofu Okonomiyaki",
   "sourceUrl": "https://www.instagram.com/reel/DVp3xOdFaHL/",
   "analysis": {
     "summary": "A 21-shot visual cooking advert turns silken tofu into okonomiyaki, finishes with toppings and a product reveal, then loops to the opening.",
