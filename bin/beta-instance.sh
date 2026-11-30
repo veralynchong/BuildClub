@@ -62,7 +62,7 @@ copy_app() {
 write_env() {
   local out="$base/app/.env"
   : >"$out"; chmod 600 "$out"
-  sed -e "s/@BETA_TOTAL_USD@/$total_usd/" -e "s/@REMOTION_PORT@/$remotion_port/" bin/beta/instance.env.template >>"$out"
+  sed -e "s/@BETA_TOTAL_USD@/$total_usd/" -e "s/@REMOTION_PORT@/$remotion_port/" -e "s#@BASE@#$base#" bin/beta/instance.env.template >>"$out"
   # Only these keys are copied, by name. FAL_KEY is for storyboard images (Seedream); GEMINI_API_KEY,
   # ELEVENLABS_* and the rest never are.
   [ -f "$source_env" ] || { echo "error: source keys file not found (set BETA_SOURCE_ENV)" >&2; exit 1; }
