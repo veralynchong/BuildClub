@@ -1381,14 +1381,19 @@ export default function App() {
   // Research's Status dropdown. Only plans still being planned are deleted here; one sent for approval or further
   // along is changed on Plans (the dropdown locks it too).
   const [guidePicked, setGuidePicked] = useState<Set<string>>(() => new Set())
+  // Guided demo: nothing starts picked. The prepared tofu plans count as their reference's plan only once the
+  // presenter picks that row; Plans, Canvas and the editor keep using shownIdeas.
+  const guideIdeas = guidedRuntime && !research.some((e) => e.videoId === GUIDED_IDS.videoId && guidePicked.has(e.id))
+    ? shownIdeas.filter((i) => i.videoId !== GUIDED_IDS.videoId)
+    : shownIdeas
   const pickRow = (rowId: string, pick: RowPick) => {
     const row = research.find((e) => e.id === rowId)
     if (!row) return
     const stillPlanning = (i: SavedIdea) => i.status === 'saved' || i.status === 'rejected'
     const plan = planOf(row, ideas)
-    // Guided demo: the prepared API only accepts the fixed tofu plans, so any other row is marked Picked locally
-    // and the presenter goes to Plans, where the prepared plans are.
-    if (guidedRuntime && row.videoId !== GUIDED_IDS.videoId) {
+    // Guided demo: the prepared API only accepts the fixed tofu plans, so a row is marked Picked locally and the
+    // presenter goes to Plans, where the prepared plans are. The tofu reference then shows those plans' status.
+    if (guidedRuntime) {
       setGuidePicked((prev) => { const next = new Set(prev); if (pick === 'picked') next.add(rowId); else next.delete(rowId); return next })
       if (pick === 'picked') setView('shortlist')
       return
@@ -2065,7 +2070,7 @@ export default function App() {
             <ResearchScreen
               client={client}
               entries={myResearch}
-              statusOf={(e) => researchStatus(e, shownIdeas, guidePicked)}
+              statusOf={(e) => researchStatus(e, guidedRuntime ? guideIdeas : shownIdeas, guidePicked)}
               onUpdate={(id, patch) => setResearch((prev) => prev.map((e) => (e.id === id ? { ...e, ...patch } : e)))}
               onRemove={removeResearch}
               onPick={pickRow}
@@ -2090,7 +2095,7 @@ export default function App() {
               onFindIdeas={() => navTo('search')}
               platforms={SEARCH_PLATFORMS}
               slots={researchSlots.filter((s) => s.clientId === client.id).sort((a, b) => a.number - b.number)}
-              summaryOf={(slot) => slotSummary(slot, guidedRuntime ? research.filter((e) => !guideHidden(e)) : research, shownIdeas)}
+              summaryOf={(slot) => slotSummary(slot, guidedRuntime ? research.filter((e) => !guideHidden(e)) : research, guidedRuntime ? guideIdeas : shownIdeas)}
               onCreateSlot={({ number, topic, dueDate, refs }) => {
                 const slot = newSlot(client.id, researchSlots, topic, dueDate, Date.now(), number)
                 setResearchSlots((prev) => [...prev, slot])
