@@ -1364,12 +1364,11 @@ export default function App() {
   const planRow = (rowId: string, open = true) => {
     const row = research.find((e) => e.id === rowId)
     if (!row) return
-    const due = planDueDate(
-      researchSlots.find((s) => s.id === row.slotId && s.clientId === row.clientId),
-      inTwoWeeks(),
-    )
-    // The title typed on the row (Sheet title, else hook) goes onto a link video that still carries its URL.
-    const typed = row.title || row.hook
+    const slot = researchSlots.find((s) => s.id === row.slotId && s.clientId === row.clientId)
+    const due = planDueDate(slot, inTwoWeeks())
+    // The title typed for the video (the row's hook, else its slot's topic, else a caption) goes onto a link
+    // video that still carries its URL.
+    const typed = row.hook || slot?.topic || row.title || ''
     if (videoById.has(row.videoId) || hasPlan(row.videoId)) {
       setLiveStore((prev) => {
         const v = prev.videos.find((x) => x.id === row.videoId)
