@@ -74,7 +74,7 @@ const dateIn = (days: number) => {
 export const sampleResearch: ResearchEntry[] = [
   // Evergreen Foods (tofu). Two full examples of how one video is researched: Video 1 and Video 2 each have six
   // reference accounts from different channels. t11 already has a plan in sampleIdeas, so it is Video 2's "Picked"
-  // reference and the rest are "Backup". t6 and t14 (the other sample plans) are the only references of Videos 3 and 4.
+  // reference and the rest are "Backup". t6 and t14 (the other sample plans) are Video 3's references.
   // Video 1: Best tofu recipe
   row('evergreen', 't1', 24, 10, ['crispy tofu', 'asmr', 'quick dinner'], 'Best hook of the lot: the crunch in the first 2 seconds.', 1),
   row('evergreen', 't3', 23, 15, ['crispy tofu', 'snack', 'chips'], 'Bigger account, so the views are less surprising.', 1),
@@ -91,7 +91,7 @@ export const sampleResearch: ResearchEntry[] = [
   row('evergreen', 'y4', 10, 13, ['tofu dessert', 'youtube shorts'], 'Good close-ups of the texture.', 2),
   // Videos 3 and 4: the references behind the other two sample plans.
   row('evergreen', 't6', 9, 12, ['blind taste test', 'chicken or tofu', 'street interview'], 'Film on George St on a weekday lunch. Needs 2 people.', 3),
-  row('evergreen', 't14', 6, 14, ['tofu press', 'kitchen hack'], 'Quick one, 1 person, no script needed.', 4),
+  row('evergreen', 't14', 6, 14, ['tofu press', 'kitchen hack'], 'Quick one, 1 person, no script needed.', 3),
 
   // MYST Nightclub Sydney. The sample videos are all about tofu, so these rows keep street-interview
   // formats the team would copy (the hook is the original video's, the notes say how MYST would use it).
@@ -114,21 +114,12 @@ const slots = (clientId: string, createdDaysAgo: number, everyDays: number, topi
 
 // Sample content slots: the videos each client is paying for.
 export const sampleResearchSlots: ResearchSlot[] = [
-  // Evergreen Foods: 12 videos over 3 months, one due each week. Videos 1 and 2 are full examples; 3 and 4 hold
-  // the sample plans' references; 5–12 are empty.
+  // Evergreen Foods: 3 videos, one due each week (cut from 12 on 1 Dec 2026). Videos 1 and 2 are full examples;
+  // Video 3 holds the other two sample plans' references.
   ...slots('evergreen', 28, 7, [
     'Best tofu recipe',
     'Easy tofu dessert',
     'Street taste test: chicken or tofu?',
-    'Kitchen hack: pressing tofu',
-    'Buying guide: which tofu to use',
-    'High-protein gym meal',
-    'Tofu scramble breakfast',
-    'Air-fryer tofu',
-    'Kids\' lunchbox ideas',
-    'Sunday meal prep',
-    'One-pan weeknight stir-fry',
-    'Summer BBQ tofu skewers',
   ]),
   // MYST Nightclub Sydney: 8 videos a month, one due about every 4 days. Slots 1–3 have references.
   ...slots('myst', 21, 4, [

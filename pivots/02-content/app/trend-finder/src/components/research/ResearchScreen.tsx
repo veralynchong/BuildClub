@@ -663,23 +663,15 @@ export function ResearchScreen(p: ResearchScreenProps) {
       {/* Sheet or Video (founder, 4 Nov 2026): the same videos as table rows or as a shelf of covers. */}
       {/* Always shown, so it's easy to find (founder, 4 Nov 2026); from Cards it jumps to that layout. */}
       {!empty && (
-        <div className="rs-layout" role="group" aria-label={t('research.layout.aria')}>
-          <span className="rs-viewswitch-k" aria-hidden="true">
+        // Same dropdown as Find ideas' "Any time" and "Sort by" (1 Dec 2026), replacing the navy Sheet/Video pill.
+        <div className="rs-layout filters">
+          <label className="rs-view-label" htmlFor={`${id}-view`}>
             {t('research.view.label')}
-          </span>
-          <button type="button" aria-pressed={view === 'sheet'} onClick={() => setView('sheet')}>
-            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <path d="M3 5h18M3 12h18M3 19h18" />
-            </svg>
-            {t('research.view.sheet')}
-          </button>
-          <button type="button" aria-pressed={view === 'video'} onClick={() => setView('video')}>
-            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-              <rect x="3" y="4" width="7" height="16" rx="2" />
-              <rect x="14" y="4" width="7" height="16" rx="2" />
-            </svg>
-            {t('research.layout.video')}
-          </button>
+          </label>
+          <select id={`${id}-view`} aria-label={t('research.layout.aria')} value={view} onChange={(e) => setView(e.target.value as typeof view)}>
+            <option value="sheet">{t('research.view.sheet')}</option>
+            <option value="video">{t('research.layout.video')}</option>
+          </select>
         </div>
       )}
         </div>

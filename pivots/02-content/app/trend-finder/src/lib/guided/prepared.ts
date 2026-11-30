@@ -2,6 +2,7 @@ import { preparedResearchProjects } from './researchProjects.ts'
 import { SIX_SHOTS, sixShotFixtures } from './sixShot.ts'
 import { GUIDED_IDS as ids, GUIDED_CANVAS_IDS as c } from './contracts.ts'
 import type { ResearchEntry, ResearchSlot } from '../research.ts'
+import { entryFromVideo } from '../research.ts'
 import type { PreparedData } from './contracts.ts'
 import { preparedAssets, preparedAt, preparedCacheFetchedAt, preparedFixtures, preparedModels, preparedSearchResult, preparedSearchResults, preparedTikTokSearchResult, preparedTutorialPrompt, preparedSupplementFormats } from './fixtures.ts'
 import { tofuCase } from '../demo/tofuCase.ts'
@@ -95,8 +96,8 @@ export function createPreparedDataWithClock(local: Storage, _session: Storage, n
       'remake.role.v2': 'manager', 'trend-finder.workspace.v2': ids.clientId,
       'remake.last-client.v1': ids.clientId, 'trend-finder.ideas.v6': state.ideas,
       'trend-finder.live-store.v1': seed.library, 'trend-finder.pulse.v1': {}, 'trend-finder.searches.v1': [],
-      // Presenter saves the tofu reference herself (Save -> Research), so nothing starts pre-saved.
-      'trend-finder.research.v4': [] as ResearchEntry[],
+      // Since 1 Dec 2026 the tofu reference starts saved in Video 1 (the tour no longer has a Save moment).
+      'trend-finder.research.v4': [{ ...entryFromVideo(ids.clientId, seed.library.videos.find((v) => v.id === ids.videoId)!, 'search', preparedAt), id: ids.researchId, slotId: ids.slotId }] as ResearchEntry[],
       'trend-finder.research-slots.v2': [{ id: ids.slotId, clientId: ids.clientId, number: 1, topic: 'Prepared tofu okonomiyaki', createdAt: preparedAt }] as ResearchSlot[],
     },
     session: { 'remake.view.v1': 'search' },

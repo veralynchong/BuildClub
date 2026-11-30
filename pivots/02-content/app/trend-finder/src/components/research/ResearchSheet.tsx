@@ -3,7 +3,8 @@ import type { ResearchEntry, ResearchSlot, ResearchStatus } from '../../lib/rese
 import type { Video } from '../../types'
 import { t, tp } from '../../lib/i18n'
 import type { Key } from '../../lib/i18n'
-import { compact, platformName } from '../../lib/metrics'
+import { compact, headline, platformName } from '../../lib/metrics'
+import { videoTitle } from '../../lib/videoTitle'
 import { EditableText } from './EditableText'
 import { titleOf } from '../../data/sampleResearch'
 import { PlatformLogo } from '../PlatformToggles'
@@ -180,6 +181,12 @@ export function ResearchSheet(p: Props) {
     const v = p.videoOf?.(e.videoId)
     const no = g.slot ? `${g.slot.number}.${i + 1}` : t('research.sheet.unsortedNo', { n: i + 1 })
     const title = titleOf(e)
+    const shownTitle = videoTitle((title || e.hook || '—').split('\n')[0])
+    // The same numbers as the Find ideas card: the account's usual views (or followers) → this video's views.
+    const head = v ? headline(v) : null
+    const byFollowers = !head || head.kind === 'followers'
+    const base = head?.base ?? e.followers
+    const views = v?.views ?? e.views
     const ask = kit.removeAsk(e) ?? kit.askBox(e)
     const cls = ['rs-v-item', role === 'picked' ? 'is-picked' : '', p.flash === e.id ? 'is-flash' : '']
     return (
@@ -220,13 +227,28 @@ export function ResearchSheet(p: Props) {
           </span>
           <span className="rs-v-x">{kit.removeBtn(e)}</span>
         </div>
-        <div className="rs-v-text">
-          <strong className="rs-v-title">{title || e.hook || '—'}</strong>
-          <span className="rs-v-account">{kit.accountCell(e)}</span>
-          <span className="rs-v-reach">
-            {count(e.followers)} <span aria-hidden="true">→</span>
-            <span className="sr-only">{t('research.col.followers')},</span> <b>{count(e.views)}</b> {t('research.video.views')}
+        {/* Same body as the Find ideas cards (1 Dec 2026): one-line serif title, usual → views, then a ruled row with
+            the account on the left and the Watch link on the right. */}
+        <div className="rs-v-text tile-body">
+          <span className="tile-hook" title={shownTitle}>{shownTitle}</span>
+          <span className="best-compare tile-cmp">
+            <span className="cmp-num cmp-from">{count(base)}</span>
+            <span className="cmp-arrow" aria-hidden="true">→</span>
+            <span className="cmp-num cmp-to">{count(views)}</span>
+            <span className="cmp-cap">{byFollowers ? t('find.res.cmpFollowers') : t('find.res.cmpUsual')}</span>
+            <span />
+            <span className="cmp-cap">{t('find.tile.cmpViews')}</span>
           </span>
+        </div>
+        <div className="tile-foot">
+          <button type="button" className="tile-meta rs-v-handle" onClick={() => p.onOpenVideo(e.videoId)}>
+            {e.account}
+          </button>
+          {e.url && (
+            <a className="tile-link link-btn" href={e.url} target="_blank" rel="noreferrer">
+              {t('find.watchOn', { platform: platformName[e.platform] })} ↗
+            </a>
+          )}
         </div>
         <div className="rs-v-status">{statusCell(e, g)}</div>
         {ask && <div className="rs-v-ask">{ask}</div>}

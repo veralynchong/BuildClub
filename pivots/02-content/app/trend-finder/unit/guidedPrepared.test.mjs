@@ -221,7 +221,7 @@ test('native search parser, searchAll and saveLibrary retain the fixed analysed 
   const query=(searchTerms(parsed)||'Tofu Recipe').trim()
   assert.equal(query.toLowerCase(),'tofu recipe')
   const results=await live.searchAll(query,['instagram']); assert.equal(results.failed.length,0); assert.equal(results.videos.length,preparedSearchResult.videos.length)
-  const video=results.videos.find(v=>v.id===ids.videoId); assert.equal(video.id,ids.videoId); assert.equal(video.formatId,ids.formatId); assert.equal(video.handle,'@Ever Green reference'); assert.equal(video.lengthSec,11); assert.equal(video.daysAgo,999)
+  const video=results.videos.find(v=>v.id===ids.videoId); assert.equal(video.id,ids.videoId); assert.equal(video.formatId,ids.formatId); assert.equal(video.handle,'@evergreenfoods.au'); assert.equal(video.lengthSec,11); assert.equal(video.daysAgo,999)
   assert.deepEqual(video.keywords,['tofu recipe']); assert.equal(video.views,0); assert.equal(video.followers,0)
   assert.equal(video.url,'https://www.instagram.com/reel/DVp3xOdFaHL/')
   const broken=new Map(previous.formats.filter(format=>format.shotList.length).map(format=>[format.id,format]))
@@ -563,18 +563,18 @@ test('native current publication ages stay exact while canonical snapshot metada
  } finally {Date.now=originalNow;globalThis.fetch=original}
 })
 
-test('prepared research includes Evergreen projects (no pre-saved search videos) while preserving scoped edits/removals', () => {
+test('prepared research starts with the tofu reference in Video 1 and empty Evergreen projects while preserving the user\'s edits', () => {
  const local=store(), session=store(), key='trend-finder.research.v4'
  const original={id:ids.researchId,clientId:ids.clientId,videoId:ids.videoId,notes:'user edit'}
  local.setItem(key,JSON.stringify([original]))
  const first=createPreparedDataWithClock(local,session,()=>0)
  const rows=JSON.parse(local.getItem(key))
- assert.equal(first.bootstrap.local[key].length,8)
- assert.equal(rows.length,9); assert.deepEqual(rows[0],original)
+ // Since 1 Dec 2026 Videos 2 and 3 start with no references; the bootstrap holds only the tofu row in Video 1.
+ assert.equal(first.bootstrap.local[key].length,1)
+ assert.equal(first.bootstrap.local[key][0].id,ids.researchId); assert.equal(first.bootstrap.local[key][0].slotId,ids.slotId)
+ assert.equal(rows.length,1); assert.deepEqual(rows[0],original)
  assert.ok(rows.every(row=>row.clientId===ids.clientId))
- assert.equal(new Set(rows.map(row=>row.videoId)).size,9)
- local.setItem(key,JSON.stringify(rows.slice(0,8)))
  createPreparedDataWithClock(local,session,()=>0)
- assert.equal(JSON.parse(local.getItem(key)).length,8)
+ assert.equal(JSON.parse(local.getItem(key)).length,1)
  assert.equal(JSON.parse(local.getItem(key))[0].notes,'user edit')
 })

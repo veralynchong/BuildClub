@@ -983,3 +983,40 @@
 :root[data-ui="altitude"] .research .rs-video-meta .rs-s-vsub { font-size: 12px; }
 
 :root[data-ui="altitude"] .research .rs-video-number { text-transform: none; letter-spacing: normal; }
+
+/* Video tag and reference count at 16px (1 Dec 2026). */
+:root[data-ui="altitude"] .research .rs-video-meta :is(.rs-video-number, .rs-s-vsub) { font-size: var(--text-body); }
+/* Empty video line ("No references yet · Find ideas · Add from link") at 16px, links included. */
+:root[data-ui="altitude"] .research .rs-s-empty,
+:root[data-ui="altitude"] .research .rs-s-empty .link-btn { font-size: var(--text-body); }
+/* Reference covers sit in rows of up to 4, like Find ideas' All videos (1 Dec 2026): a column is never wider than a
+   quarter of the row, so one reference no longer stretches across the page. Rows wrap instead of scrolling sideways. */
+:root[data-ui="altitude"] .research .rs-v-shelf {
+  grid-auto-flow: row; grid-auto-columns: auto;
+  /* Four columns at most 220px wide (the Find ideas card width), so a wide Research page doesn't blow covers up. */
+  grid-template-columns: repeat(4, minmax(0, 220px)); justify-content: start;
+  overflow-x: visible; scroll-snap-type: none;
+}
+
+/* Research reference cards look like the Find ideas cards (1 Dec 2026): same cover corners, title, numbers and
+   ruled account + Watch row (the tile-* rules in search-results.css), with the Find ideas sizes and colours. */
+:root[data-ui="altitude"] .research .rs-v-item { padding: 0; gap: 0; border-radius: var(--radius-sm); }
+:root[data-ui="altitude"] .research .rs-v-cover { border-radius: var(--radius-sm); box-shadow: var(--shadow-sm); }
+:root[data-ui="altitude"] .research .rs-v-text { padding: 16px 0 0; gap: 3px; }
+:root[data-ui="altitude"] .research .rs-v-text .tile-cmp { padding-block: 16px; }
+:root[data-ui="altitude"] .research .tile-cmp :is(.cmp-from, .cmp-to) { color: var(--fg); }
+:root[data-ui="altitude"] .research :is(.tile-meta, .tile-cmp .cmp-cap) { color: var(--label); font-size: var(--text-ms); font-weight: 600; }
+:root[data-ui="altitude"] .research .tile-foot { margin-top: 8px; }
+:root[data-ui="altitude"] .research .rs-v-handle { all: unset; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--label); font: 600 var(--text-ms)/1.4 var(--font-sans); }
+:root[data-ui="altitude"] .research .rs-v-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-xs); }
+:root[data-ui="altitude"] .research .rs-v-status { padding: 16px 0 0; }
+@container rs-sheet (max-width: 560px) {
+  :root[data-ui="altitude"] .research .rs-v-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* List view: the reference title (e.g. "Silken Tofu Okonomiyaki" next to 1.1) in semibold (1 Dec 2026). */
+:root[data-ui="altitude"] .research .rs-sheet .rs-s-text.rs-s-titletext { font-weight: 600; }
+/* The view switch is now a plain dropdown like Find ideas' filters: no navy pill around it. */
+:root[data-ui="altitude"] .research .rs-layout.filters { background: none; padding: 0; border-radius: 0; gap: 0; }
+:root[data-ui="altitude"] .research .rs-layout.filters { gap: 8px; align-items: center; }
+:root[data-ui="altitude"] .research .rs-view-label { font: 600 var(--text-ms)/1 var(--font-sans); color: var(--muted); }

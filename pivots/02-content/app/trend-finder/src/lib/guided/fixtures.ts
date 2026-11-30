@@ -268,7 +268,7 @@ const cachedSearchItems = [
 ].map((item) => ({ ...item, sourceFetchedAt: preparedCacheFetchedAt }))
 export const preparedSearchResult = {
   query: 'tofu', platform: 'instagram', fetchedAt: preparedCacheFetchedAt, prepared: true, cached: true, mediansPending: false,
-  videos: [{ id: 'DVp3xOdFaHL', sourceFetchedAt: preparedAt, text: `${tofuCase.title}\nPrepared reference sample. Popularity data unavailable.`, url: tofuCase.sourceUrl, createTime: null, plays: null, likes: 0, comments: 0, shares: 0, saves: null, duration: 10.5, cover: preparedAssets[0].relativePath, author: 'Ever Green reference', followers: null, medianViews: null, music: '', musicOriginal: false, hashtags: [] as string[] }, ...cachedSearchItems],
+  videos: [{ id: 'DVp3xOdFaHL', sourceFetchedAt: preparedAt, text: tofuCase.title, url: tofuCase.sourceUrl, createTime: null, plays: null, likes: 0, comments: 0, shares: 0, saves: null, duration: 10.5, cover: preparedAssets[0].relativePath, author: 'evergreenfoods.au', followers: null, medianViews: null, music: '', musicOriginal: false, hashtags: [] as string[] }, ...cachedSearchItems],
 }
 export const preparedTikTokSearchResult = {
   query: 'tofu', platform: 'tiktok', fetchedAt: 1793072997591, prepared: true, cached: true, mediansPending: false,
