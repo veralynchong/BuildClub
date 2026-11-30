@@ -160,7 +160,7 @@ export function ResearchSheet(p: Props) {
           </div>
           <div className="rs-s-cell rs-s-hook">
             {k('research.col.hook')}
-            <span className="rs-s-text rs-s-hooktext">{e.hook || '—'}</span>
+            <span className="rs-s-text rs-s-hooktext" title={e.hook || undefined}>{e.hook || '—'}</span>
           </div>
           <div className="rs-s-cell rs-s-status">
             {k('research.col.status')}

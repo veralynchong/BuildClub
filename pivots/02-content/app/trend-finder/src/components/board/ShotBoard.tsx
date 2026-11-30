@@ -5,6 +5,8 @@ import {
   ReactFlow,
   ReactFlowProvider,
   applyNodeChanges,
+  getNodesBounds,
+  useNodesInitialized,
   useReactFlow,
   type Edge,
   type NodeChange,
@@ -69,6 +71,7 @@ const nodeTypes = { shot: ShotNode, hooks: HooksNode, script: ScriptNode }
 const HOOKS_ID = 'plan-hooks'
 const SCRIPT_ID = 'plan-script'
 const edgeTypes = { seq: SeqEdge }
+const MIN_READABLE_ZOOM = 0.6
 
 // React Flow's cards from the board. What React Flow measured and selected is kept from the cards it had.
 function buildNodes(board: Board, prev: ShotFlowNode[], editable: boolean): ShotFlowNode[] {
@@ -129,7 +132,26 @@ function BoardScreen({ idea, format, client, video, live, onSave, onBack, onSend
   const [insertText, setInsertText] = useState('')
   const [insertErr, setInsertErr] = useState('')
   const [busy, setBusy] = useState<'rewrite' | 'insert' | null>(null)
-  const { fitView } = useReactFlow()
+  const { fitView, getNodes, setViewport } = useReactFlow()
+  // Fit everything, but never smaller than a readable zoom: a long shot list would otherwise open as specks in a thin
+  // row. Below the floor, open at the floor from the top left, so the first shots are readable and the rest pan in.
+  const fitReadable = () => {
+    const nodes = getNodes()
+    if (!nodes.length) return
+    const { width, height } = document.querySelector('.board-canvas')?.getBoundingClientRect() ?? { width: 0, height: 0 }
+    const b = getNodesBounds(nodes)
+    const fit = Math.min(1, (width * 0.8) / b.width, (height * 0.8) / b.height)
+    if (!width || fit >= MIN_READABLE_ZOOM) void fitView({ padding: 0.2, maxZoom: 1 })
+    else void setViewport({ x: 60 - b.x * MIN_READABLE_ZOOM, y: 60 - b.y * MIN_READABLE_ZOOM, zoom: MIN_READABLE_ZOOM })
+  }
+  const nodesReady = useNodesInitialized()
+  const fitted = useRef(false)
+  useEffect(() => {
+    if (!nodesReady || fitted.current) return
+    fitted.current = true
+    fitReadable()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nodesReady])
   // The drawer: Esc closes it from anywhere on the page, and focus moves into it when it opens.
   const toolsClose = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -152,7 +174,7 @@ function BoardScreen({ idea, format, client, video, live, onSave, onBack, onSend
     else if (text !== undefined) setUndo(null)
     if (opts.save !== false && editable) onSave(toPlan(next))
     if (text !== undefined) setMessage({ text, note: opts.note, undo: opts.undoable })
-    if (opts.refit) requestAnimationFrame(() => fitView({ padding: 0.2, maxZoom: 1 }))
+    if (opts.refit) requestAnimationFrame(fitReadable)
   }
 
   const edges: (SeqFlowEdge | Edge)[] = useMemo(
@@ -328,8 +350,6 @@ function BoardScreen({ idea, format, client, video, live, onSave, onBack, onSend
               nodesDraggable={editable}
               nodesConnectable={false}
               deleteKeyCode={null}
-              fitView
-              fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
               minZoom={0.2}
               maxZoom={1.5}
               proOptions={{ hideAttribution: true }}

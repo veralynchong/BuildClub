@@ -570,6 +570,8 @@
 :root[data-ui="altitude"] .rs-sheet .rs-s-plat { display: inline-flex; align-items: center; }
 :root[data-ui="altitude"] .rs-sheet .rs-s-text { font-size: var(--text-sm); line-height: 1.45; overflow-wrap: anywhere; }
 :root[data-ui="altitude"] .rs-sheet .rs-s-hooktext { font-family: var(--font-serif); font-size: 17px; line-height: 1.3; }
+/* A long caption (TikTok) would make the row thousands of pixels tall: three lines, the full text is in the title. */
+:root[data-ui="altitude"] .rs-sheet .rs-s-hooktext { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 :root[data-ui="altitude"] .rs-sheet .rs-s-num.is-views { color: var(--accent); font-weight: 600; }
 @container rs-sheet (min-width: 901px) {
   :root[data-ui="altitude"] :is(.rs-s-head, .rs-s-row) {
