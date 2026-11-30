@@ -118,7 +118,8 @@ const SEARCH_PLATFORMS: Platform[] = ['tiktok', 'instagram', 'youtube', 'reddit'
 const sorters: Record<Sort, (a: (typeof videos)[number], b: (typeof videos)[number]) => number> = {
   outlier: (a, b) => outlierScore(b) - outlierScore(a),
   views: (a, b) => b.views - a.views,
-  ratio: (a, b) => viewsPerFollower(b) - viewsPerFollower(a),
+  // Unknown followers (Reddit, Instagram before the profile lookup) go last instead of counting as 1 follower.
+  ratio: (a, b) => (b.followers > 0 ? viewsPerFollower(b) : -1) - (a.followers > 0 ? viewsPerFollower(a) : -1),
   newest: (a, b) => a.daysAgo - b.daysAgo,
   fastest: (a, b) => viewsPerDay(b) - viewsPerDay(a),
 }

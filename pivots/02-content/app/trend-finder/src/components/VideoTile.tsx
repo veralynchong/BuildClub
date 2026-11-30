@@ -3,6 +3,7 @@ import type { Video } from '../types'
 import { compact, headline, platformName } from '../lib/metrics'
 import { t } from '../lib/i18n'
 import { Thumb } from './Thumb'
+import { videoDisplayTitle } from '../lib/videoTitle'
 
 interface Props {
   video: Video
@@ -39,8 +40,7 @@ export function VideoTile({ video, onOpen, onToggleSave, inResearch, followersLo
           {isNew && <span className="fd-newpin">{t('find.tile.new')}</span>}
         </span>
         <div className="tile-body">
-          <span className="tile-hook">{video.hook}</span>
-          <span className="tile-meta">{video.handle}</span>
+          <span className="tile-hook" title={videoDisplayTitle(video)}>{videoDisplayTitle(video)}</span>
           <span className="best-compare tile-cmp">
             <span className="cmp-num cmp-from">{fromNum}</span>
             <span className="cmp-arrow" aria-hidden="true">→</span>
@@ -51,11 +51,16 @@ export function VideoTile({ video, onOpen, onToggleSave, inResearch, followersLo
           </span>
         </div>
       </button>
-      {video.url && (
-        <a className="tile-link link-btn" href={video.url} target="_blank" rel="noreferrer">
-          {t('find.watchOn', { platform: platformName[video.platform] })} ↗
-        </a>
-      )}
+      {/* Account first, then the Watch link, on one line under the numbers (1 Dec 2026). Outside the card's
+          button because a link cannot sit inside a button. */}
+      <div className="tile-foot">
+        <span className="tile-meta">{video.handle}</span>
+        {video.url && (
+          <a className="tile-link link-btn" href={video.url} target="_blank" rel="noreferrer">
+            {t('find.watchOn', { platform: platformName[video.platform] })} ↗
+          </a>
+        )}
+      </div>
       {/* Every video gets the Save pill, planned or not. */}
         <button
           className={`tile-save ${saved ? 'tile-save-on' : ''} ${pop ? 'tile-save-pop' : ''}`}
