@@ -123,9 +123,9 @@ export function RefinePopover({ cell, anchor, readOnly, price, modelNote, busy, 
         type="button"
         className="btn btn-primary btn-sm"
         disabled={readOnly || !cell.nodeId || !!cell.pending || busy || !price}
-        title={price ? undefined : t('grid.noModel')}
+        title={price ? t('grid.regenerateCost', { price }) : t('grid.noModel')}
         onClick={() => { flush(); onRegenerate(effective, own) }}
-      >{price ? t('grid.regenerateFrame', { price }) : t('grid.regenerateOff')}</button>
+      >{price ? t('grid.regenerateFrame') : t('grid.regenerateOff')}</button>
       {modelNote && <span className="sg-muted">{modelNote}</span>}
       <span className="sg-muted">{t('grid.noAuto')}</span>
     </div>

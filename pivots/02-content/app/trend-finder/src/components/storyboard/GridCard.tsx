@@ -53,7 +53,7 @@ export function GridCard({ cell, referenceCover, ideaId, selected, readOnly, sho
           : changed ? <span className="sg-status sg-warn">{t('grid.changed')}</span> : null}
         <div className="sg-hover">
           <button type="button" data-refine={index} disabled={readOnly || !cell.nodeId} onClick={(e) => { e.stopPropagation(); onRefine(e.currentTarget.closest('.sg-frame')!.getBoundingClientRect()) }}>{t('grid.refine')}</button>
-          <button type="button" disabled={readOnly || !cell.nodeId || !!pending || busy || !price} title={price ? undefined : t('grid.noModel')} onClick={(e) => { e.stopPropagation(); onRegenerate() }}>{price ? t('grid.regenerate', { price }) : t('grid.regenerateOff')}</button>
+          <button type="button" disabled={readOnly || !cell.nodeId || !!pending || busy || !price} title={price ? t('grid.regenerateCost', { price }) : t('grid.noModel')} onClick={(e) => { e.stopPropagation(); onRegenerate() }}>{price ? t('grid.regenerate') : t('grid.regenerateOff')}</button>
         </div>
       </div>
       <div className="sg-ver">
