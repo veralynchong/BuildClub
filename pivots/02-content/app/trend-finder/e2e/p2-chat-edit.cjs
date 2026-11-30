@@ -95,7 +95,8 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
     const first = await ask('Make the first cut')
     const afterFirst = await saved((p) => p.clips.length === 3)
     L.ok('first cut: timeline has 3 clips', afterFirst.clips.length === 3 && (await clips()) === 3, `total ${total(afterFirst).toFixed(1)} s; "${first.replace(/\n/g, ' / ')}"`)
-    L.ok('answer carries a rules label and a Revert button', /rules/.test(first) && (await page.getByRole('button', { name: 'Revert' }).count()) === 1, '')
+    // The source badge is not shown to the audience, but data-source stays on the reply for debugging.
+    L.ok('answer keeps data-source=rules (badge hidden) and has a Revert button', (await aiMsgs().last().locator('[data-source="rules"]').count()) === 1 && !(await aiMsgs().last().locator('[data-source]').isVisible()) && !/rules/.test(first) && (await page.getByRole('button', { name: 'Revert' }).count()) === 1, '')
     await snap('first-cut')
 
     const short = await ask('Make it under 10 seconds')

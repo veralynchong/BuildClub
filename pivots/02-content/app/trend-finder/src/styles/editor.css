@@ -602,7 +602,7 @@
 .cv-ed-chat-msg[data-who="user"] { align-self: flex-end; background: var(--ed-accent-soft); color: var(--ed-accent-soft-fg); }
 .cv-ed-chat-msg[data-who="ai"] { align-self: flex-start; background: var(--ed-panel-2); border: 1px solid var(--ed-line); color: var(--ed-fg); }
 .cv-ed-chat-msg[data-error] { border-color: var(--ed-no); background: var(--ed-no-soft); }
-.cv-ed-chat-msg .cv-badge { margin: 0 0 4px; display: inline-block; }
+.cv-ed-chat-msg .cv-badge { display: none; } /* which engine answered is for debugging (data-source), not the audience */
 .cv-ed-chat-suggest { flex: none; display: flex; flex-wrap: wrap; gap: 6px; }
 .cv-ed-chat-form { flex: none; display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; }
 .cv-ed-chat-form .btn { align-self: flex-end; }

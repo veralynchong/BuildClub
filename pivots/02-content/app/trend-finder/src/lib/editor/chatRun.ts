@@ -138,7 +138,8 @@ export function createChatRunner(deps: {
         }
       }
       if (deps.getProject() !== before) return { status: 'stale', source: answer.source, reply: t('editor.chat.stale'), done: [], skipped: [] }
-      if (running === before) return { status: 'unchanged', source: answer.source, reply: answer.reply, done, skipped }
+      // Nothing changed and every op said why: show only that outcome, not the AI's "doing it now" sentence before it.
+      if (running === before) return { status: 'unchanged', source: answer.source, reply: done.length + skipped.length > 0 ? '' : answer.reply, done, skipped }
       const label = aiLabel(answer.reply, done)
       if (!deps.apply(running, label)) return { status: 'error', reply: t('editor.chat.err.notApplied'), done: [], skipped: [] }
       return { status: 'applied', source: answer.source, reply: answer.reply, done, skipped, label, project: running }

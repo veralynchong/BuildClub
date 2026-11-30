@@ -41,6 +41,14 @@ function fitLength(p: EditProject, seconds: number): { project: EditProject; don
   return { project: { ...p, clips }, done: t('editor.chat.done.fitLength', { sec: seconds }) }
 }
 
+// One sentence naming the shots the first cut left out and why ('' when it used them all).
+function leftOut(cut: NonNullable<OpsCtx['firstCut']>): string {
+  const parts = (cut.log ?? [])
+    .filter((e) => e.kind === 'skip' || e.kind === 'limit')
+    .map((e) => t(`editor.chat.leftOut.${e.kind === 'limit' ? 'limit' : e.why === 'short' ? 'short' : e.why === 'empty' ? 'empty' : 'none'}`, { n: e.shot }))
+  return parts.length ? t('editor.chat.leftOut', { list: parts.join(', ') }) : ''
+}
+
 export function applyOps(p: EditProject, ops: ChatOp[], ctx: OpsCtx): { project: EditProject; done: string[]; skipped: string[] } {
   let project = p
   const done: string[] = []
@@ -51,7 +59,7 @@ export function applyOps(p: EditProject, ops: ChatOp[], ctx: OpsCtx): { project:
       if (!ctx.firstCut || ctx.firstCut.clips.length === 0) skipped.push(t('editor.chat.skip.noTakes'))
       else {
         project = applyFirstCut(project, ctx.firstCut)
-        done.push(t('editor.chat.done.firstCut'))
+        done.push([t('editor.chat.done.firstCut'), leftOut(ctx.firstCut)].filter(Boolean).join(' '))
       }
     } else if (o.op === 'remove_pauses') {
       const keeps = ctx.keeps ?? {}

@@ -103,8 +103,9 @@ export function ChatPanel({ planId, readOnly, getProject, onApply, lastAiLabel, 
             <div key={m.id} className="cv-ed-chat-msg" data-who="user">{m.text}</div>
           ) : (
             <div key={m.id} className="cv-ed-chat-msg" data-who="ai" data-error={m.error || undefined}>
+              {/* the audience never sees which engine answered; data-source stays for the e2e test and debugging */}
               {m.source && <span className="cv-badge small" data-source={m.source}>{t(m.source === 'ai' ? 'editor.chat.src.ai' : 'editor.chat.src.rules')}</span>}
-              <p>{m.text}</p>
+              {m.text && <p>{m.text}</p>}
               {m.lines.length > 0 && (
                 <ul>
                   {m.lines.map((l, i) => <li key={i}>{l}</li>)}
