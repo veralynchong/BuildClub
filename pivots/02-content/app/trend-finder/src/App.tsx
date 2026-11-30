@@ -82,7 +82,7 @@ import type { AppContextValue } from './lib/appContext'
 import { ShortlistBoard } from './components/ShortlistBoard'
 import { CanvasPick } from './components/CanvasPick'
 import { BoardPick } from './components/BoardPick'
-import { approvedPlans, boardPlans, storyboardTarget } from './lib/canvasPick'
+import { approvedPlans, boardPlans } from './lib/canvasPick'
 import type { CanvasContext as CanvasResource, Workspace as CanvasWorkspace } from './lib/canvas/resource'
 import { hasMissingLegacyPlan } from './lib/canvas/resource'
 import { readFullscreen, writeFullscreen } from './lib/canvas/shell'
@@ -1576,13 +1576,8 @@ export default function App() {
       const plans = boardPlans(shownIdeas, client.id)
       return plans.length === 1 ? openPlanBoard(plans[0].id) : setView('boardPick')
     }
-    if (v === 'storyboard') {
-      const target = storyboardTarget(boardPlans(shownIdeas, client.id))
-      if (target === 'pick') return setView('storyboardPick')
-      if (view === 'storyboard' && canvasContext?.resource.kind === 'legacy-plan' && canvasContext.resource.id === target.open) return
-      return withCanvasLeave(() => openStoryboard(target.open))
-    }
-    if (v === 'canvas') {
+    // 30 Nov 2026 demo: the sidebar "Storyboard" opens the plan's canvas again; the shot grid stays reachable from the plan screen.
+    if (v === 'storyboard' || v === 'canvas') {
       const plans = boardPlans(shownIdeas, client.id)
       if (plans.length === 1) {
         if (view === 'canvas' && !canvasEditor && canvasContext?.resource.kind === 'legacy-plan' && canvasContext.resource.id === plans[0].id) return
