@@ -95,30 +95,13 @@ export function createPreparedDataWithClock(local: Storage, _session: Storage, n
       'remake.role.v2': 'member', 'trend-finder.workspace.v2': ids.clientId,
       'remake.last-client.v1': ids.clientId, 'trend-finder.ideas.v6': state.ideas,
       'trend-finder.live-store.v1': seed.library, 'trend-finder.pulse.v1': {}, 'trend-finder.searches.v1': [],
-      'trend-finder.research.v4': [{ id: ids.researchId, clientId: ids.clientId, videoId: ids.videoId, account: seed.library.videos[0].handle, platform: 'instagram', followers: 0, views: 0, url: tofuCase.sourceUrl, keywords: ['tofu', 'okonomiyaki'], hook: tofuCase.title, title: tofuCase.title, notes: 'Prepared source reference. Popularity not available; 0 is the native missing-number sentinel.', loggedAt: preparedAt, source: 'sample', slotId: ids.slotId }] as ResearchEntry[],
+      // Presenter saves the tofu reference herself (Save -> Research), so nothing starts pre-saved.
+      'trend-finder.research.v4': [] as ResearchEntry[],
       'trend-finder.research-slots.v2': [{ id: ids.slotId, clientId: ids.clientId, number: 1, topic: 'Prepared tofu okonomiyaki', createdAt: preparedAt }] as ResearchSlot[],
     },
     session: { 'remake.view.v1': 'search' },
   }
-  // Add this case's cached references once, preserving edits and later removals in the scoped workspace.
   const researchKey = 'trend-finder.research.v4'
-  const cachedRows: ResearchEntry[] = seed.library.videos.slice(1).map(video => ({
-    id: `guided-cache-${video.id}`, clientId: ids.clientId, videoId: video.id,
-    account: video.handle, platform: video.platform, followers: video.followers, views: video.views,
-    url: video.url, keywords: video.keywords, hook: video.hook, title: video.hook,
-    notes: video.caption ?? '', loggedAt: video.fetchedAt ?? preparedCacheFetchedAt, source: 'sample',
-  }))
-  bootstrap.local[researchKey] = [...bootstrap.local[researchKey], ...cachedRows]
-  if (!local.getItem('prepared-research-cache.v1')) {
-    const raw = local.getItem(researchKey)
-    if (raw) {
-      try {
-        const rows = JSON.parse(raw) as ResearchEntry[]
-        if (Array.isArray(rows)) local.setItem(researchKey, JSON.stringify([...rows, ...cachedRows.filter(row => !rows.some(old => old.clientId === row.clientId && old.videoId === row.videoId))]))
-      } catch { /* Leave malformed storage to the native store's recovery. */ }
-    }
-    local.setItem('prepared-research-cache.v1', 'true')
-  }
   const slotsKey = 'trend-finder.research-slots.v2'
   const readLocal = (key: string): unknown[] => { try { const v = JSON.parse(local.getItem(key) ?? 'null'); return Array.isArray(v) ? v : [] } catch { return [] } }
   const projects = preparedResearchProjects(local, bootstrap.local[researchKey], bootstrap.local['trend-finder.research-slots.v2'] as ResearchSlot[])
