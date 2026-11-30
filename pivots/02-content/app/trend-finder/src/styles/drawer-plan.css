@@ -175,6 +175,10 @@
 .plan-sec-note { margin-top: calc(var(--space-sm) - var(--space-xl)); }
 
 /* Shots as storyboard frames: a numbered frame, "Shot n", then what it is. They wrap into rows. */
+.breakdown-stages { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-base); }
+.breakdown-stage { display: inline-flex; gap: 6px; align-items: baseline; color: var(--muted, inherit); opacity: 0.6; }
+.breakdown-stage.is-done { opacity: 1; }
+.breakdown-stage.is-working { opacity: 1; font-weight: 600; }
 .shot-frames { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap: var(--space-base); }
 .shot-frames:empty { display: none; }
 .shot-frame {

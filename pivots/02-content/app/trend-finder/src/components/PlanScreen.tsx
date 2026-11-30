@@ -19,6 +19,7 @@ import { PublishPanel } from './publish/PublishPanel'
 import { newShotId } from '../lib/storyboard'
 import { t } from '../lib/i18n'
 import { videoDisplayTitle } from '../lib/videoTitle'
+import { stageStates } from '../lib/breakdownStages'
 
 interface Props {
   live?: boolean
@@ -211,9 +212,21 @@ export function PlanScreen(p: Props) {
               const said = format.why.first3s
               const busy = said.startsWith(t('shell.breakdown.progress', { step: '' }).replace(/[:：]\s*…$/, ''))
               const failed = said.startsWith(t('shell.breakdown.failed'))
+              if (busy) {
+                return (
+                  <ol className="breakdown-stages small" role="status" aria-label={said}>
+                    {stageStates(said).map(({ stage, state }) => (
+                      <li key={stage} className={`breakdown-stage is-${state}`} aria-current={state === 'working' ? 'step' : undefined}>
+                        <span className="breakdown-stage-mark" aria-hidden="true">{state === 'done' ? '✓' : state === 'working' ? '…' : '·'}</span>
+                        {t(`shell.breakdown.stage.${stage}` as const)}
+                      </li>
+                    ))}
+                  </ol>
+                )
+              }
               return (
                 <p className={`small ${failed ? 'error' : 'muted'}`} role="status">
-                  {busy || failed ? said : t('plan.screen.noBreakdown')}
+                  {failed ? said : t('plan.screen.noBreakdown')}
                 </p>
               )
             })()}
