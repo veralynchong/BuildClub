@@ -1,3 +1,4 @@
+import type { ResearchSheet } from './researchSync.ts'
 import type { Baseline, ContentType, Format, Line, Platform, SavedIdea, Shot, Video } from '../types'
 import type { Answer } from './answer'
 import { t } from './i18n.ts'
@@ -31,10 +32,14 @@ interface LiveItem {
   music: string
   musicOriginal: boolean
   hashtags: string[]
+  // TikTok photo post; missing on older saved searches and other platforms.
+  slideshow?: boolean
   // Reddit only (backend/models.py): upvotes stand in for views, and medianUpvotes for medianViews.
   upvotes?: number | null
   community?: string | null
   medianUpvotes?: number | null
+  // Prepared batches can retain each source's original cache timestamp.
+  sourceFetchedAt?: number
 }
 
 export interface LiveSearch {
@@ -70,7 +75,8 @@ export async function checkDemo(): Promise<boolean> {
 // Cuts by characters, not UTF-16 units, so an emoji is never split in half (the API rejects half of one).
 const cut = (s: string, n: number) => Array.from(s).slice(0, n).join('')
 
-// The first line of the caption, without hashtags: usually the hook.
+// The first line of the caption, without hashtags: usually the hook. (Titles are cleaned further at display
+// time by videoTitle; the stored hook stays as read, which the guided demo's saves check exactly.)
 function hookFrom(text: string): string {
   const line = text.split('\n').map((l) => l.replace(/#\S+/g, '').trim()).find(Boolean) ?? ''
   return Array.from(line).length > 90 ? `${cut(line, 87).trimEnd()}…` : line
@@ -94,7 +100,7 @@ function baselineOf(item: LiveItem): Baseline | undefined {
   return Object.values(b).some((x) => x !== null) ? b : undefined
 }
 
-function toVideo(item: LiveItem, query: string, platform: Platform, search: { fetchedAt?: number; cached: boolean }): Video {
+function toVideo(item: LiveItem, query: string, platform: Platform, search: { fetchedAt?: number; cached: boolean; prepared?: boolean }): Video {
   return {
     id: `${idPrefix[platform]}-${item.id}`,
     platform,
@@ -115,13 +121,14 @@ function toVideo(item: LiveItem, query: string, platform: Platform, search: { fe
     url: item.url,
     thumbnail: item.cover,
     caption: item.text,
+    slideshow: item.slideshow || undefined,
     music: item.music,
     hashtags: item.hashtags ?? [],
     comments: platform === 'reddit' ? item.comments : undefined,
     likes: item.likes,
     commentCount: item.comments,
     baseline: baselineOf(item),
-    fetchedAt: search.fetchedAt,
+    fetchedAt: search.prepared === true && Number.isSafeInteger(item.sourceFetchedAt) && item.sourceFetchedAt! > 0 && Number.isFinite(new Date(item.sourceFetchedAt!).getTime()) ? item.sourceFetchedAt : search.fetchedAt,
     fromCache: search.cached,
   }
 }
@@ -152,21 +159,41 @@ function toFormat(item: LiveItem, v: Video): Format {
   }
 }
 
+// A tunnel in front of the API (Cloudflare gives up after 100 s) can time out a search that takes minutes, while the
+// API carries on and caches the result. Its timeout page is not our JSON, so it carries no `error`.
+const GATEWAY_POLL_MS = 10_000
+const GATEWAY_POLLS = 48 // 8 minutes
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
 export async function searchLive(
   query: string,
   fresh = false,
   platform: Platform = 'tiktok',
   cachedOnly = false,
+  wait: (ms: number) => Promise<void> = sleep,
 ): Promise<LiveSearch> {
-  const r = await fetch(
-    `/api/search?q=${encodeURIComponent(query)}&platform=${platform}${fresh ? '&fresh=1' : ''}${cachedOnly ? '&cachedOnly=1' : ''}`,
-  )
-  const body = await r.json().catch(() => ({}))
-  if (!r.ok) throw new Error(body.error ?? t('find.live.err.search'))
+  const url = (only: boolean) =>
+    `/api/search?q=${encodeURIComponent(query)}&platform=${platform}${fresh && !only ? '&fresh=1' : ''}${only ? '&cachedOnly=1' : ''}`
+  const r = await fetch(url(cachedOnly))
+  let body = await r.json().catch(() => ({}))
+  if (!r.ok && body.error === undefined && r.status >= 502 && !cachedOnly) {
+    // Wait on the free cached read; a refresh waits for a newer result than the one it replaces.
+    let replaced: number | undefined
+    for (let i = 0; ; i++) {
+      if (i >= GATEWAY_POLLS) throw new Error(t('find.live.err.searchSlow'))
+      await wait(GATEWAY_POLL_MS)
+      const poll = await fetch(url(true)).then((p) => p.json()).catch(() => ({}))
+      if (!poll.fetchedAt) continue
+      if (fresh && (replaced === undefined || poll.fetchedAt === replaced)) { replaced ??= poll.fetchedAt; continue }
+      body = poll
+      break
+    }
+  } else if (!r.ok) throw new Error(body.error ?? t('find.live.err.search'))
   const videos: Video[] = []
   const formats: Format[] = []
   for (const item of body.videos as LiveItem[]) {
-    const v = toVideo(item, query, platform, { fetchedAt: body.fetchedAt, cached: Boolean(body.cached) })
+    const v = toVideo(item, query, platform, { fetchedAt: body.fetchedAt, cached: Boolean(body.cached), prepared: body.prepared === true })
     videos.push(v)
     formats.push(toFormat(item, v))
   }
@@ -496,4 +523,36 @@ export async function saveLibrary(library: Library): Promise<void> {
     body: JSON.stringify(library),
   })
   if (!r.ok) throw new SaveError(t('find.live.err.saveSaved'), r.status)
+}
+
+// The Research tab's rows and slots. Like the ideas list it carries a revision (ETag), so a tab holding an
+// old copy gets the current one back (ResearchConflict) instead of overwriting it.
+export async function loadResearch(): Promise<{ sheet: ResearchSheet | null; rev: string | null }> {
+  const r = await fetch('/api/research')
+  if (!r.ok) throw new SaveError(t('find.live.err.loadResearch'), r.status)
+  return { sheet: await r.json(), rev: r.headers.get('ETag') }
+}
+
+export class ResearchConflict extends Error {
+  sheet: ResearchSheet
+  rev: string | null
+  constructor(sheet: ResearchSheet, rev: string | null) {
+    super(t('find.live.err.researchChanged'))
+    this.sheet = sheet
+    this.rev = rev
+  }
+}
+
+export async function saveResearch(sheet: ResearchSheet, rev: string | null): Promise<string | null> {
+  const r = await fetch('/api/research', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...(rev ? { 'If-Match': rev } : {}) },
+    body: JSON.stringify(sheet),
+  })
+  if (r.status === 409) {
+    const body = await r.json().catch(() => ({}))
+    throw new ResearchConflict(body.research ?? { entries: [], slots: [] }, r.headers.get('ETag'))
+  }
+  if (!r.ok) throw new SaveError(t('find.live.err.saveResearch'), r.status)
+  return r.headers.get('ETag')
 }

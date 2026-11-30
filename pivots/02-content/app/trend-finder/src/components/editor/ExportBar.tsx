@@ -1,3 +1,4 @@
+import { getGuidedRuntime } from '../../lib/guided/runtime'
 import { type ResourceInput } from '../../lib/canvas/resource.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { t } from '../../lib/i18n'
@@ -26,6 +27,9 @@ interface Props {
   linesKey: string // the shots' lines, which are the captions while captions are on
   onCut: (cut: CutState | null) => void // the latest state of the export, for the step bar
 }
+
+// Sending the export to the approver is off for now (AI edit plan, Phase 0); the code path stays for later.
+const SEND_FOR_APPROVAL = false
 
 const isActive = (c: CutState | null) => c?.status === 'queued' || c?.status === 'running'
 
@@ -181,7 +185,7 @@ export function ExportBar({ ideaId, clientId, focus = null, edit, timeline, read
   const active = isActive(cut) && !pollDead
   const output = cut?.source === 'editor' ? cut.output : undefined
   const review = output ? (cut?.review ?? null) : null
-  const canSend = !readOnly && !!output && !cut?.stale && !active && review?.status !== 'waiting' && review?.status !== 'approved' && review?.status !== 'rejected'
+  const canSend = SEND_FOR_APPROVAL && !readOnly && !!output && !cut?.stale && !active && review?.status !== 'waiting' && review?.status !== 'approved' && review?.status !== 'rejected'
   const line = reviewLine(review, manager, formatDay)
 
   // Opened from the toolbar's Send for approval: focus Send the first time it exists (the export state loads after
@@ -199,7 +203,8 @@ export function ExportBar({ ideaId, clientId, focus = null, edit, timeline, read
         <button type="button" data-step="export" className="btn btn-primary btn-sm" disabled={readOnly || busy || active || reason !== null} onClick={() => void run()}>
           {busy || active ? t('editor.export.working') : cut?.status === 'failed' ? t('cut.common.tryAgain') : t('editor.export.button')}
         </button>
-        {reason && !readOnly && <span className="muted small">{t(reason)}</span>}
+        {/* The only thing that says why Export is greyed out, so it reads as normal text, not muted. */}
+        {reason && !readOnly && <span className="small" role="status">{t(reason)}</span>}
         {focus === 'send' && !output && !active && !readOnly && <span className="muted small" role="status">{t('editor.export.needFirst')}</span>}
       </div>
       {active && cut && (
@@ -225,12 +230,13 @@ export function ExportBar({ ideaId, clientId, focus = null, edit, timeline, read
       {output && !active && (
         <div className="cv-ed-export-done" ref={doneRef}>
           {cut?.stale && <p className="small">{t('editor.export.stale')}</p>}
-          <video className="cv-ed-export-video" src={output.url} controls preload="metadata" />
+          <video className="cv-ed-export-video" src={output.url} controls playsInline preload="metadata" />
           <div className="cv-ed-export-row">
+            <a className="btn btn-ghost btn-sm" href={output.url} target="_blank" rel="noopener noreferrer">{t('editor.export.openVideo')} ↗</a>
             <a className="btn btn-ghost btn-sm" href={`${output.url}${output.url.includes('?') ? '&' : '?'}download=1`} download>
               {t('cut.panel.download')}
             </a>
-            {canSend && (
+            {canSend && !getGuidedRuntime() && (
               <button type="button" data-step="send" ref={sendRef} className="btn btn-primary btn-sm" disabled={sending} onClick={() => void send()}>
                 {t('cut.panel.send', { name: manager })}
               </button>

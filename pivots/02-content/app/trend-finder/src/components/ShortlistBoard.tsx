@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { createPortal } from "react-dom";
+import { getGuidedRuntime } from "../lib/guided/runtime";
 import {
   DndContext,
   DragOverlay,
@@ -126,6 +127,8 @@ export function ShortlistBoard(p: Props) {
     if (column === "planning" && i.status !== "approved" && !targets.includes("waiting")) targets.push("waiting");
     // The manager can approve a plan straight from Still planning.
     if (column === "planning" && canDecide && i.status !== "approved" && !targets.includes("approved")) targets.push("approved");
+    // Prepared demo only: its plans carry a finished cut, so a plan sent back to Waiting could not be approved again by drag.
+    if (getGuidedRuntime() && column === "waiting" && canDecide && i.status === "waiting" && !targets.includes("approved")) targets.push("approved");
     if (column !== "planning" && !sig.published && step !== "posted") targets.push("planning");
     return { step, column, targets };
   };

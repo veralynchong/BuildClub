@@ -1,3 +1,5 @@
+import { presentPreparedVideo, presentPreparedResearch } from './lib/guided/presentation'
+import { instagramPlayback } from './lib/guided/instagramAssets'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AgencySettings, ClientEvent, IdeaStatus, Role, SavedIdea } from './types'
 import { approverNote } from './lib/approverNote'
@@ -9,12 +11,10 @@ import { SearchScreen } from './components/SearchScreen'
 import { ResultsScreen } from './components/ResultsScreen'
 import { PatternStrip } from './components/PatternStrip'
 import type { Chip } from './components/ResultsScreen'
-import { interpretMedia, matchesKeyword, parseQuery } from './lib/parseQuery'
+import { interpretMedia, matchesKeyword, parseQuery, searchTerms } from './lib/parseQuery'
 import type { Interpretation, MediaSource } from './lib/parseQuery'
 import { LikeThisCard } from './components/LikeThisCard'
 import { ReadingOverlay } from './components/ReadingOverlay'
-import { buildAnswer } from './lib/answer'
-import type { Answer } from './lib/answer'
 import { BreakdownPanel } from './components/BreakdownPanel'
 import { COHORT_PLATFORMS, cohortsByPattern, cohortsByVideo, fillBaseline } from './lib/evidence'
 import { PlanScreen } from './components/PlanScreen'
@@ -30,11 +30,19 @@ import { PreferencesScreen } from './components/PreferencesScreen'
 import { ChannelScreen } from './components/ChannelScreen'
 import { LoginScreen } from './components/LoginScreen'
 import { LandingAltitude } from './components/landing/LandingAltitude'
+import { getGuidedRuntime, startGuidedDemo } from './lib/guided/runtime'
+import { readGuidedState, saveGuidedState, requestedGuidedState, matchesGuidedScreen, referenceSavedInitially } from './lib/guided/tour'
+import type { GuidedState, GuidedFocusRequest } from './lib/guided/contracts'
+import { canvasStepFor } from './lib/guided/canvasTour'
+import { GUIDED_IDS } from './lib/guided/contracts'
+import { DEFAULT_FILTERS } from './lib/resultFilters'
+import { GuidedTour } from './components/demo/GuidedTour'
+import type { CanvasGuideActions, CanvasGuideState } from './components/canvas/CanvasScreen'
 import type { Client, ContentType, Format, Platform, Shot, Video } from './types'
+import { adoptBreakdownShots } from './lib/hooks'
 import {
   analyzeVideo,
   applyBreakdown,
-  askAnswer,
   checkDemo,
   checkLive,
   checkNeeds,
@@ -43,11 +51,14 @@ import {
   likeVideo,
   loadIdeas,
   loadLibrary,
+  loadResearch,
+  ResearchConflict,
   loadList,
   IdeasConflict,
   SaveError,
   saveIdeas,
   saveLibrary,
+  saveResearch,
   saveList,
   searchAll,
   fetchContentTypes,
@@ -60,8 +71,8 @@ import { useSearchResolve } from './lib/useSearchResolve'
 import { LiveLoading } from './components/LiveLoading'
 import { SearchToast, type SearchNotice } from './components/SearchToast'
 import { SavedToast } from './components/find/SavedStrip'
-import { SEARCH_RUNS_KEY, cleanRuns, recentSearches, recordSearch, runFor, savedByVideo, typeAhead } from './lib/findDesk'
-import type { RecentRow, SearchRun } from './lib/findDesk'
+import { SEARCH_RUNS_KEY, cleanRuns, recordSearch, runFor, savedByVideo, typeAhead } from './lib/findDesk'
+import type { SearchRun } from './lib/findDesk'
 import { suggest } from './lib/suggest'
 import { withScreenTransition } from './lib/motion'
 import { htmlLang, readLang, setActiveLang, t, writeLang } from './lib/i18n'
@@ -71,7 +82,7 @@ import type { AppContextValue } from './lib/appContext'
 import { ShortlistBoard } from './components/ShortlistBoard'
 import { CanvasPick } from './components/CanvasPick'
 import { BoardPick } from './components/BoardPick'
-import { boardPlans } from './lib/canvasPick'
+import { approvedPlans, boardPlans } from './lib/canvasPick'
 import type { CanvasContext as CanvasResource, Workspace as CanvasWorkspace } from './lib/canvas/resource'
 import { hasMissingLegacyPlan } from './lib/canvas/resource'
 import { readFullscreen, writeFullscreen } from './lib/canvas/shell'
@@ -81,6 +92,9 @@ import { logout, me, type Account } from './lib/auth'
 import { nextView, onUnauthorized } from './lib/authGate'
 import { markMigrated, pickInitialIdeas, wasMigrated } from './lib/migrateLocal'
 import { applyDraft, keepUnsavedDraft, rebaseIdeas, sameIdeaList, withoutSamples } from './lib/ideasSync'
+import { initialResearch, markResearchMigrated, mergeResearch, researchMigrated, withoutSampleResearch } from './lib/researchSync'
+import type { ResearchSheet } from './lib/researchSync'
+import { sampleResearchSlots } from './data/sampleResearch'
 
 // Where the user was when the session ended, so signing back in returns there (also after a reload).
 const RETURN_KEY = 'remake.return-to.v1'
@@ -126,14 +140,48 @@ function restoreTab(workspace: Workspace): View {
   }
   if (workspace === 'all') return 'overview'
   if (saved === 'results') return 'search'
-  if (saved === 'plan' || saved === 'canvas' || saved === 'board' || saved === 'review') return 'shortlist'
+  if (saved === 'plan' || saved === 'canvas' || saved === 'storyboard' || saved === 'storyboardPick' || saved === 'board' || saved === 'review') return 'shortlist'
   if (saved === 'home' || saved === 'search' || saved === 'research' || saved === 'shortlist' || saved === 'settings' || saved === 'boardPick') return saved
   return 'search'
 }
 
 const CanvasScreen = lazy(() => import('./components/canvas/CanvasScreen'))
+const StoryboardScreen = lazy(() => import('./components/storyboard/StoryboardScreen'))
+
+function matchesCanvasFocus(observed: CanvasGuideState, focus: GuidedFocusRequest): boolean {
+  return observed.demoAction === focus.demoAction && focus.nodeIds.every((id) => observed.focusedNodeIds?.includes(id)) &&
+    (focus.edgeIds ?? []).every((id) => observed.focusedEdgeIds?.includes(id)) && observed.focusedDock === (focus.dock ?? null)
+}
+
 
 export default function App() {
+  const [guidedRuntime] = useState(() => getGuidedRuntime())
+  const [guideState, setGuideState] = useState<GuidedState | null>(() => guidedRuntime ? readGuidedState(guidedRuntime.session) : null)
+  const [guideReferenceSaved, setGuideReferenceSaved] = useState(() => !guidedRuntime || referenceSavedInitially(guideState, guidedRuntime.local.getItem('guided-reference-saved.v1')))
+  useEffect(() => {
+    if (guidedRuntime && guideReferenceSaved) guidedRuntime.local.setItem('guided-reference-saved.v1', 'true')
+  }, [guidedRuntime, guideReferenceSaved])
+  const [guideTarget, setGuideTarget] = useState<GuidedState | null>(() => guideState?.active ? guideState : null)
+  const [guideError, setGuideError] = useState('')
+  const [guideResultIds, setGuideResultIds] = useState<readonly string[]>([])
+  const reportGuideResults = useCallback((ids: readonly string[]) => {
+    setGuideResultIds((previous) => previous.length === ids.length && previous.every((id, i) => id === ids[i]) ? previous : ids)
+  }, [])
+  const [guideNavigating, setGuideNavigating] = useState(false)
+  const [guideNavigationDone, setGuideNavigationDone] = useState<GuidedState | null>(null)
+  const [guideCanvas, setGuideCanvas] = useState<CanvasGuideState>({ resourceId: null, editing: false, exportOpen: false, ready: false, busy: false })
+  const guideCanvasActions = useRef<CanvasGuideActions | null>(null)
+  const guideFocusTarget = useRef<GuidedState | null>(null)
+  const registerGuideCanvas = useCallback((actions: CanvasGuideActions) => {
+    guideCanvasActions.current = actions
+    return () => {
+      if (guideCanvasActions.current === actions) {
+        guideCanvasActions.current = null
+        setGuideCanvas((current) => current.resourceId === actions.resourceId ? { ...current, ready: false } : current)
+      }
+    }
+  }, [])
+
   const [signedIn, setSignedIn] = useStored('trend-finder.signed-in', false)
   const [clients, setClients] = useStored<Client[]>('trend-finder.clients.v3', sampleClients)
   const [agency, setAgencyRaw] = useStored<AgencySettings>('remake.agency.v1', defaultAgency)
@@ -160,10 +208,11 @@ export default function App() {
     canvasLeaveGuard.current = guard
     return () => { if (canvasLeaveGuard.current === guard) canvasLeaveGuard.current = null }
   }, [])
-  const withCanvasLeave = useCallback((apply: () => void) => {
+  const withCanvasLeave = useCallback(async (apply: () => void): Promise<boolean> => {
     const guard = viewRef.current === 'canvas' ? canvasLeaveGuard.current : null
-    if (guard) void guard().then((ok) => { if (ok) apply() })
-    else apply()
+    if (guard && !await guard()) return false
+    apply()
+    return true
   }, [])
   const setView = useCallback((next: View) => {
     const apply = () => {
@@ -174,7 +223,7 @@ export default function App() {
     else apply()
   }, [withCanvasLeave])
   const [menuOpen, setMenuOpen] = useState(false)
-  const [query, setQuery] = useState<Query>(defaultQuery)
+  const [query, setQuery] = useState<Query>(() => guidedRuntime ? { ...defaultQuery, keyword: 'Tofu Recipe', platforms: ['instagram', 'tiktok'], days: 3650, maxLength: 0 } : defaultQuery)
   const [sort, setSort] = useState<Sort>('outlier')
   const [formatFilter, setFormatFilter] = useState<string | null>(null)
   const [openVideoId, setOpenVideoId] = useState<string | null>(null)
@@ -182,9 +231,15 @@ export default function App() {
   // Research opens with this row in view (from Find ideas' "Open in Research").
   const [researchFocus, setResearchFocus] = useState<string | null>(null)
   // `move`: the video is already saved; picking a video re-files it (the saved toast's Change).
-  const [pendingSave, setPendingSave] = useState<{ videoId: string; onSaved?: () => void; move?: boolean } | null>(null)
+  const [pendingSave, setPendingSave] = useState<{ videoId: string; onSaved?: () => void; move?: boolean; guided?: boolean } | null>(null)
   const [planIdeaId, setPlanIdeaId] = useState<string | null>(null)
   const [canvasFull, setCanvasFull] = useState(readFullscreen)
+  // The canvas and editor shrink the sidebar to icons; this widens it again until the next canvas visit.
+  const [sideWide, setSideWide] = useState(false)
+  useEffect(() => {
+    if (view !== 'canvas') setSideWide(false)
+  }, [view])
+  const sideCompact = view === 'canvas' && !sideWide
   const setFull = (on: boolean) => {
     setCanvasFull(on)
     writeFullscreen(on)
@@ -226,6 +281,10 @@ export default function App() {
   useEffect(() => {
     researchNow.current = research
   }, [research])
+  const researchSlotsNow = useRef(researchSlots)
+  useEffect(() => {
+    researchSlotsNow.current = researchSlots
+  }, [researchSlots])
 
   // 'open' = the API has no accounts (demo sign-in above); otherwise the API's session decides.
   const [auth, setAuth] = useState<'checking' | 'open' | 'signed-out' | 'signed-in'>('checking')
@@ -293,8 +352,6 @@ export default function App() {
   })
   const [liveResults, setLiveResults] = useState<Video[]>([])
   const [liveQuery, setLiveQuery] = useState('')
-  // The written answer to the latest live search; null while it is being written or if that failed.
-  const [liveAnswer, setLiveAnswer] = useState<Answer | null>(null)
   // The one search running in the background, and the client it belongs to.
   const [searching, setSearching] = useState<{ q: string; platforms: Platform[]; step?: string; clientId: string; startedAt: number } | null>(null)
   // What a search that finished while the person was elsewhere leaves behind (shown as a toast).
@@ -329,7 +386,7 @@ export default function App() {
   const [syncProblem, setSyncProblem] = useState<{ key: Key; vars?: Vars } | null>(null)
   // Bumped by Retry and after signing back in, so every save effect looks again for changes the API doesn't hold.
   const [retryTick, setRetryTick] = useState(0)
-  const saveFailed = useCallback((what: 'clients' | 'ideas' | 'videos', e: unknown) => {
+  const saveFailed = useCallback((what: 'clients' | 'ideas' | 'videos' | 'research', e: unknown) => {
     // A 401 sends the user to the sign-in page; the save is tried again after that.
     if (e instanceof SaveError && e.status === 401) return
     setSyncProblem({ key: `shell.sync.save.${what}` })
@@ -340,11 +397,20 @@ export default function App() {
   const ideasQueue = useRef<Promise<unknown>>(Promise.resolve())
   const ideasGen = useRef(0)
   // What the API already holds, so the copy just loaded from it isn't written straight back.
-  const onServer = useRef<{ clients: Client[] | null; ideas: SavedIdea[] | null; library: string | null }>({
+  const onServer = useRef<{
+    clients: Client[] | null
+    ideas: SavedIdea[] | null
+    library: string | null
+    research: ResearchSheet | null
+  }>({
     clients: null,
     ideas: null,
     library: null,
+    research: null,
   })
+  // The Research sheet is saved one request at a time too, each with the revision the last one returned.
+  const researchRev = useRef<string | null>(null)
+  const researchQueue = useRef<Promise<unknown>>(Promise.resolve())
   const clientsNow = useRef(clients)
   useEffect(() => {
     clientsNow.current = clients
@@ -361,8 +427,8 @@ export default function App() {
   }, [])
   useEffect(() => {
     if (!live || !access || synced) return
-    Promise.all([loadList<Client>('clients'), loadIdeas(), loadLibrary().catch(() => null), checkDemo()])
-      .then(async ([savedClients, loadedIdeas, library, demo]) => {
+    Promise.all([loadList<Client>('clients'), loadIdeas(), loadLibrary().catch(() => null), checkDemo(), loadResearch()])
+      .then(async ([savedClients, loadedIdeas, library, demo, loadedResearch]) => {
         if (library) {
           // Add the saved videos this browser hasn't seen; its own copies stay as they are.
           setLiveStore((prev) => {
@@ -410,6 +476,17 @@ export default function App() {
         confirmedIdeas.current = held
         setIdeas(shown)
         ideasRev.current = rev
+        // Research: the API's sheet, plus (once per browser) the rows this browser kept on its own, never the samples.
+        const localSheet = withoutSampleResearch({ entries: researchNow.current, slots: researchSlotsNow.current }, sampleResearchSlots)
+        const first = initialResearch(loadedResearch.sheet, localSheet, researchMigrated())
+        const sheet = first.sheet
+        let sheetRev = loadedResearch.rev
+        if (first.upload) sheetRev = await saveResearch(sheet, sheetRev)
+        markResearchMigrated()
+        onServer.current.research = sheet
+        researchRev.current = sheetRev
+        setResearch(sheet.entries)
+        setResearchSlots(sheet.slots)
         markMigrated()
         setSynced(true)
       })
@@ -417,7 +494,7 @@ export default function App() {
         if (!(e instanceof SaveError && e.status === 401))
           setSyncProblem({ key: 'shell.sync.load' })
       })
-  }, [live, access, synced, setClients, setIdeas, setLiveStore, setWorkspaceRaw])
+  }, [live, access, synced, setClients, setIdeas, setLiveStore, setWorkspaceRaw, setResearch, setResearchSlots])
   useEffect(() => {
     if (!synced || clients === onServer.current.clients) return
     const prev = onServer.current.clients
@@ -496,6 +573,66 @@ export default function App() {
     document.addEventListener('visibilitychange', refresh)
     return () => document.removeEventListener('visibilitychange', refresh)
   }, [synced, ideas, setIdeas])
+  // The Research sheet, kept on the API so it follows the team to any browser. Another tab's newer save is merged
+  // in (this tab's rows win for the same id) and saved again.
+  useEffect(() => {
+    if (!synced) return
+    const server = onServer.current.research
+    if (server && research === server.entries && researchSlots === server.slots) return
+    const mine: ResearchSheet = { entries: research, slots: researchSlots }
+    onServer.current.research = mine
+    researchQueue.current = researchQueue.current
+      .then(async () => {
+        let attempt = mine
+        let base = server ?? { entries: [], slots: [] }
+        for (let tries = 0; ; tries++) {
+          try {
+            researchRev.current = await saveResearch(attempt, researchRev.current)
+            break
+          } catch (e) {
+            if (!(e instanceof ResearchConflict) || tries >= 3) throw e
+            researchRev.current = e.rev
+            attempt = mergeResearch(base, attempt, e.sheet)
+            base = e.sheet
+            setSyncProblem({ key: 'shell.sync.conflict' })
+          }
+        }
+        if (attempt === mine) return saved()
+        onServer.current.research = attempt
+        // Show the merged sheet unless this tab has edited again meanwhile (that edit saves on its own).
+        if (researchNow.current === mine.entries && researchSlotsNow.current === mine.slots) {
+          setResearch(attempt.entries)
+          setResearchSlots(attempt.slots)
+        }
+      })
+      .catch((e) => {
+        if (onServer.current.research === mine) onServer.current.research = server // so Retry sends it again
+        saveFailed('research', e)
+      })
+  }, [synced, research, researchSlots, retryTick, setResearch, setResearchSlots, saved, saveFailed])
+  // Coming back to this tab picks up a teammate's Research edits, when everything here is already saved.
+  useEffect(() => {
+    if (!synced) return
+    const refresh = () => {
+      const server = onServer.current.research
+      if (document.visibilityState !== 'visible' || !server) return
+      if (researchNow.current !== server.entries || researchSlotsNow.current !== server.slots) return
+      loadResearch()
+        .then((fresh) => {
+          if (!fresh.sheet || fresh.rev === researchRev.current || onServer.current.research !== server) return
+          if (researchNow.current !== server.entries || researchSlotsNow.current !== server.slots) return
+          researchRev.current = fresh.rev
+          onServer.current.research = fresh.sheet
+          setResearch(fresh.sheet.entries)
+          setResearchSlots(fresh.sheet.slots)
+        })
+        .catch(() => {
+          // The next visit tries again.
+        })
+    }
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [synced, setResearch, setResearchSlots])
   // The videos and breakdowns behind saved ideas, kept on the API like the ideas themselves.
   const library = useMemo(() => {
     const ids = new Set(ideas.map((i) => i.videoId))
@@ -562,8 +699,8 @@ export default function App() {
   const updateClient = (patch: Partial<Client>) =>
     setClients((prev) => prev.map((c) => (c.id === client.id ? { ...c, ...patch } : c)))
   const videoById = useMemo(
-    () => new Map([...videos, ...liveStore.videos].map((v) => [v.id, v])),
-    [liveStore.videos],
+    () => new Map([...videos, ...liveStore.videos].map((v) => [v.id, guidedRuntime ? presentPreparedVideo(v) : v])),
+    [liveStore.videos, guidedRuntime],
   )
 
   // Every plan has a Research row, so the sheet always includes what the team is making. withPlanRows returns
@@ -653,7 +790,7 @@ export default function App() {
     }
     const parsed = parseQuery(text, formats)
     // Send the platform the meaningful words; time, platform and length words become filters instead.
-    const q = ([...parsed.keywords, ...parsed.topics.map((t) => t.word)].join(' ') || text).trim()
+    const q = (searchTerms(parsed) || text).trim()
     // Platforms named in the text ("on instagram") win over the toggles.
     const platforms = parsed.platforms?.length ? parsed.platforms : (usePlatforms ?? query.platforms)
     if (!q) return
@@ -662,7 +799,9 @@ export default function App() {
     setNotice(null)
     setSearching({ q, platforms, clientId: client.id, startedAt: Date.now() })
     try {
+      const started = Date.now()
       const res = await searchAll(q, platforms)
+      if (guidedRuntime) await new Promise((resolve) => window.setTimeout(resolve, Math.max(0, 1800 - (Date.now() - started))))
       // A newer search has started since; its results win.
       if (seq !== searchSeq.current) return
       // Every platform failed: nothing to show, so it is an error.
@@ -699,18 +838,9 @@ export default function App() {
       void typed.then(applyTypes)
       // The results screen takes over only if the person is on this client's search page; otherwise a toast offers them.
       const show = () => {
-        setLiveResults(res.videos)
+        setLiveResults(guidedRuntime ? res.videos.map(presentPreparedVideo) : res.videos)
         setLiveQuery(q)
         void typed.then(applyTypes)
-        // One answer per search, from the videos it found. A failure just means no answer block.
-        setLiveAnswer(null)
-        if (res.videos.length) {
-          askAnswer(text, res.videos)
-            .then((a) => {
-              if (seq === searchSeq.current) setLiveAnswer(a)
-            })
-            .catch(() => {})
-        }
         setInterp({
           ...parsed, text, keywords: [q], topics: like ? [{ formatId: like.formatId, word: 'this video' }] : [],
           audience: null, isQuestion: false, source: like?.source ?? null,
@@ -922,7 +1052,6 @@ export default function App() {
     [results, keywordPool, live],
   )
 
-  const answer = useMemo(() => (live ? liveAnswer : buildAnswer(interp, results, trends)), [interp, results, trends, live, liveAnswer])
 
   // Record a search once its results are on screen: the videos it found, to say next time what's new.
   useEffect(() => {
@@ -948,7 +1077,10 @@ export default function App() {
 
   const savedForClient = new Set(shownIdeas.filter((i) => i.clientId === client.id).map((i) => i.videoId))
   // This client's Research rows, and the videos they hold.
-  const myResearch = research.filter((e) => e.clientId === client.id)
+  // Guided demo: Video 1 never lists the built-in '.sample' rows an older build seeded there, whatever the
+  // session's storage still holds (30 Nov 2026).
+  const guideHidden = (e: ResearchEntry) => !!guidedRuntime && e.slotId === GUIDED_IDS.slotId && String(e.account ?? '').endsWith('.sample')
+  const myResearch = research.filter((e) => e.clientId === client.id && !guideHidden(e) && (!guidedRuntime || guideReferenceSaved || e.videoId !== GUIDED_IDS.videoId)).map((row) => guidedRuntime ? presentPreparedResearch(row) : row)
   const inResearch = new Set(myResearch.map((e) => e.videoId))
   // Which of the client's videos (1 to 12) each Research video is filed under, for the Plans cards.
   const videoNoById = new Map<string, number>()
@@ -960,9 +1092,16 @@ export default function App() {
   // Saving or planning a real video asks the API for its AI breakdown (about a minute the first time).
   // It replaces the placeholder shot list and "why it works".
   const analyzing = useRef(new Set<string>())
+  // Plans of this video that were started before the breakdown (only a picked hook) take its shots.
+  const adoptShots = (videoId: string, shotList: Shot[]) =>
+    setIdeas((prev) => prev.map((i) => {
+      const next = i.videoId === videoId ? adoptBreakdownShots(i.shots, shotList) : null
+      return next ? { ...i, shots: next } : i
+    }))
   const breakDown = (videoId: string) => {
     const v = videoById.get(videoId)
     const f = v && formatById.get(v.formatId)
+    if (f?.shotList.length && ideas.some((i) => i.videoId === videoId && adoptBreakdownShots(i.shots, f.shotList))) adoptShots(videoId, f.shotList)
     if (!v?.live || !v.url || !f || f.shotList.length || analyzing.current.has(videoId)) return
     analyzing.current.add(videoId)
     const patchFormat = (update: (x: Format) => Format) =>
@@ -971,6 +1110,7 @@ export default function App() {
     analyzeVideo(v.url, (step) => say(t('shell.breakdown.progress', { step: step || t('shell.breakdown.waiting') })))
       .then((b) => {
         patchFormat((x) => applyBreakdown(x, b))
+        adoptShots(videoId, b.shotList)
         // Ideas saved before the breakdown still carry the placeholder editor notes.
         setIdeas((prev) => prev.map((i) => (i.videoId === videoId && i.notes === f.editorNotes ? { ...i, notes: b.editorNotes } : i)))
       })
@@ -1062,6 +1202,7 @@ export default function App() {
   // Where a saved video sits in Research: short "Video 3" and full "Video 3 · Street taste test" (or Unsorted).
   // Null when it isn't saved.
   const savedIn = (videoId: string) => {
+    if (guidedRuntime && videoId === GUIDED_IDS.videoId && !guideReferenceSaved) return null
     const row = research.find((e) => e.clientId === client.id && e.videoId === videoId)
     if (!row) return null
     const slot = myVideos.find((s) => s.id === row.slotId)
@@ -1073,13 +1214,23 @@ export default function App() {
   // Every Save to Research button: asks which video it's for first (when the client has any), then saves.
   const askSave = (videoId: string, onSaved?: () => void) => {
     if (!videoById.has(videoId)) return
-    if (!myVideos.length) {
-      saveToResearch(videoId)
-      onSaved?.()
-      return
-    }
+    // Always ask, even before this client has any videos: "New video" makes the first one.
     setPendingSave({ videoId, onSaved })
   }
+
+  const askGuideSave = () => setPendingSave({ videoId: GUIDED_IDS.videoId, guided: true })
+  const saveGuideReference = (slotId: string | null) => {
+    const existing = research.find(row => row.id === GUIDED_IDS.researchId) ?? research.find(row => row.clientId === GUIDED_IDS.clientId && row.videoId === GUIDED_IDS.videoId)
+    if (existing) setResearch(rows => rows.map(row => row.id === existing.id ? { ...row, slotId: slotId ?? undefined } : row))
+    else saveToResearch(GUIDED_IDS.videoId, slotId ?? undefined)
+    setGuideReferenceSaved(true)
+    setSavedNote({ videoId: GUIDED_IDS.videoId })
+    setOpenVideoId(null)
+    if (guideState) setGuideTarget({ ...guideState, stepId: 'research' })
+  }
+
+  // The row's id for a video: sample rows seeded by the guided demo have their own ids, not researchId().
+  const researchRowId = (videoId: string) => research.find((e) => e.clientId === client.id && e.videoId === videoId)?.id ?? researchId(client.id, videoId)
 
   // Takes a row off Research, but never one with a plan (the plan keeps its row).
   const removeResearch = (rowId: string) => {
@@ -1091,7 +1242,7 @@ export default function App() {
   // The Save button: on, it's a Research row; pressed again (and not planned yet), the row comes off.
   const toggleSave = (videoId: string) => {
     if (inResearch.has(videoId)) {
-      removeResearch(researchId(client.id, videoId))
+      removeResearch(researchRowId(videoId))
       setSavedNote((n) => (n?.videoId === videoId ? null : n))
     } else askSave(videoId)
   }
@@ -1144,6 +1295,22 @@ export default function App() {
     openCanvas(idea, idea.shots ?? format?.shotList ?? [], false)
   }
 
+  // The sidebar's Storyboard: the plan's shot grid. It shares the canvas context; "Canvas (advanced)" goes on to the canvas itself.
+  const openStoryboard = (ideaId: string) => {
+    const idea = ideas.find((i) => i.id === ideaId)
+    const format = idea && formatById.get(videoById.get(idea.videoId)?.formatId ?? '')
+    if (!idea) return
+    const formatShots = idea.shots ?? format?.shotList ?? []
+    if (!idea.shots) setIdeas((prev) => prev.map((i) => (i.id === idea.id ? { ...i, shots: fillShotIds(formatShots) } : i)))
+    const v = videoById.get(idea.videoId)
+    setPlanFrom(view)
+    setPlanIdeaId(ideaId)
+    setCanvasContext({ resource: { kind: 'legacy-plan', id: idea.id }, clientId: idea.clientId, title: v ? planName(v, formatById.get(v.formatId)) : idea.id, readOnly: idea.status !== 'approved', shots: idea.shots ?? fillShotIds(formatShots) })
+    // Not setView: the sidebar already ran the canvas leave guard, and a second run fails while the editor is open.
+    // The editor flag flips with the view, so an open canvas never remounts as the node canvas first.
+    withScreenTransition(() => { setCanvasEditor(false); setViewRaw('storyboard') })
+  }
+
   // The Plans board's "Make the video": the plan's canvas, with the editor already open.
   const makeVideo = (ideaId: string) => {
     const idea = ideas.find((i) => i.id === ideaId)
@@ -1159,7 +1326,7 @@ export default function App() {
     if (planIdeaId) setView('board')
   }
 
-  // Sidebar "Video canvas": one plan's planning board, opened straight from the sidebar or the plan chooser.
+  // Open a plan's legacy planning board from its chooser.
   const openPlanBoard = (ideaId: string) => {
     const idea = ideas.find((i) => i.id === ideaId)
     if (!idea) return
@@ -1213,19 +1380,35 @@ export default function App() {
 
   // Research's Status dropdown. Only plans still being planned are deleted here; one sent for approval or further
   // along is changed on Plans (the dropdown locks it too).
+  const [guidePicked, setGuidePicked] = useState<Set<string>>(() => new Set())
+  // Guided demo: nothing starts picked. The prepared tofu plans count as their reference's plan only once the
+  // presenter picks that row; Plans, Canvas and the editor keep using shownIdeas.
+  const guideIdeas = guidedRuntime && !research.some((e) => e.videoId === GUIDED_IDS.videoId && guidePicked.has(e.id))
+    ? shownIdeas.filter((i) => i.videoId !== GUIDED_IDS.videoId)
+    : shownIdeas
   const pickRow = (rowId: string, pick: RowPick) => {
     const row = research.find((e) => e.id === rowId)
     if (!row) return
     const stillPlanning = (i: SavedIdea) => i.status === 'saved' || i.status === 'rejected'
     const plan = planOf(row, ideas)
+    // Guided demo: the prepared API only accepts the fixed tofu plans, so a row is marked Picked locally and the
+    // presenter goes to Plans, where the prepared plans are. The tofu reference then shows those plans' status.
+    if (guidedRuntime) {
+      setGuidePicked((prev) => { const next = new Set(prev); if (pick === 'picked') next.add(rowId); else next.delete(rowId); return next })
+      if (pick === 'picked') setView('shortlist')
+      return
+    }
     if (pick === 'picked') {
       if (plan) return planRow(rowId, false)
-      // The same video's earlier pick steps down to Backup, and its plan goes.
+      // The same video's earlier pick still being planned steps down to Backup, and its plan goes. One past Still
+      // planning (waiting, approved or further) keeps its plan and its place: this row is picked next to it.
       const before = row.slotId
-        ? research.filter((e) => e.clientId === row.clientId && e.slotId === row.slotId && e.id !== row.id && planOf(e, ideas))
+        ? research.filter((e) => {
+            const theirs = e.clientId === row.clientId && e.slotId === row.slotId && e.id !== row.id && planOf(e, ideas)
+            return !!theirs && stillPlanning(theirs)
+          })
         : []
       const theirPlans = before.map((e) => planOf(e, ideas)!)
-      if (theirPlans.some((i) => !stillPlanning(i))) return
       const drop = new Set(theirPlans.map((i) => i.id))
       const demoted = new Set(before.map((e) => e.id))
       if (drop.size) setIdeas((prev) => prev.filter((i) => !drop.has(i.id)))
@@ -1303,8 +1486,8 @@ export default function App() {
   const planClient = planIdea && clients.find((c) => c.id === planIdea.clientId)
   const mine = shownIdeas.filter((i) => i.clientId === client.id)
 
-  // Find ideas' desk: recent searches, what's saved by video, and what the results screen marks as new.
-  const recentRows: RecentRow[] = recentSearches(searchRuns, client.id, inResearch)
+  // Find ideas' desk: what's saved by video, and what the results screen marks as new. (The Recent searches
+  // list came off the Find ideas page for every client, 15 Nov 2026; the runs are still recorded.)
   const savedRows = savedByVideo(myVideos, myResearch, ideas)
   const shownRun = view === 'results' ? runFor(searchRuns, client.id, lastSearch) : undefined
   const savedRow = savedNote ? myResearch.find((e) => e.videoId === savedNote.videoId) : undefined
@@ -1330,15 +1513,15 @@ export default function App() {
         ...chipGroups.flatMap((g) => g.chips.map((c) => ({ label: c.label, value: c.value, hint: c.hint }))),
         ...client.examples.map((e) => ({ label: e, value: e })),
       ],
-      questions: [
-        ...offered.filter((x) => x.kind === 'question').map((x) => x.value),
-        ...(asQuestion ? [t('find.desk.ways.askExample', { topic: typed })] : []),
-      ],
+      // Live search has no answer card (isQuestion is off there): a question would only run as a search, and
+      // words like "right now" in it would quietly narrow the results. So questions are offered on sample data only.
+      questions: live
+        ? []
+        : [
+            ...offered.filter((x) => x.kind === 'question').map((x) => x.value),
+            ...(asQuestion ? [t('find.desk.ways.askExample', { topic: typed })] : []),
+          ],
     })
-  }
-  const openRecent = (row: RecentRow) => {
-    setQuery((q) => ({ ...q, keyword: row.run.text }))
-    runSearch(row.run.text, row.run.platforms)
   }
   const blockedFormatIds = new Set(
     [...formatById.values()].filter((f) => f.needs.some((n) => client.cannot.includes(n))).map((f) => f.id),
@@ -1352,6 +1535,9 @@ export default function App() {
     plan: t('shell.back.plan'),
     canvas: t('shell.back.canvas'),
     canvasPick: t('shell.back.canvas'),
+    storyboard: t('shell.back.storyboard'),
+    storyboardPick: t('shell.back.storyboard'),
+    editPick: t('shell.back.editPick'),
     boardPick: t('shell.back.boardPick'),
     board: t('board.backLabel'),
     settings: t('shell.back.settings'),
@@ -1403,15 +1589,29 @@ export default function App() {
 
   // Sidebar "Find ideas": come back to this client's last results if they're still on screen, not an empty search page.
   const navTo = (v: View) => {
-    // "Video canvas" (5 Nov 2026): the planning board. One plan opens straight away; more than one, pick a plan.
-    // The 'canvas' branch below (approved plans' CanvasScreen) is no longer on the sidebar but is kept.
+    // 'board' (5 Nov 2026): the planning board. One plan opens straight away; more than one, pick a plan.
+    // Since 12 Nov 2026 the sidebar "Video canvas" uses the 'canvas' branch below (the freeform CanvasScreen) again.
     if (v === 'board') {
       const plans = boardPlans(shownIdeas, client.id)
       return plans.length === 1 ? openPlanBoard(plans[0].id) : setView('boardPick')
     }
-    if (v === 'canvas') {
-      // One approved plan opens its canvas straight away; otherwise pick one (or see why there is none).
+    // 30 Nov 2026 demo: the sidebar "Storyboard" opens the plan's canvas again; the shot grid stays reachable from the plan screen.
+    if (v === 'storyboard' || v === 'canvas') {
+      const plans = boardPlans(shownIdeas, client.id)
+      if (plans.length === 1) {
+        if (view === 'canvas' && !canvasEditor && canvasContext?.resource.kind === 'legacy-plan' && canvasContext.resource.id === plans[0].id) return
+        return withCanvasLeave(() => openPlanCanvas(plans[0].id))
+      }
       return setView('canvasPick')
+    }
+    // Sidebar "Video edit" (12 Nov 2026): an approved plan's canvas with the editor open. One plan opens straight away.
+    if (v === 'editPick') {
+      const plans = approvedPlans(shownIdeas, client.id)
+      if (plans.length === 1) {
+        if (view === 'canvas' && canvasEditor && canvasContext?.resource.kind === 'legacy-plan' && canvasContext.resource.id === plans[0].id) return
+        return withCanvasLeave(() => makeVideo(plans[0].id))
+      }
+      return setView('editPick')
     }
     if (v === 'search' && lastSearch && shownSearch === `${client.id}|${lastSearch}`) return setView('results')
     setView(v)
@@ -1433,8 +1633,151 @@ export default function App() {
   const resolving = useSearchResolve(loadingCard, !searching && !searchError && onSearchPage)
   const cardSearch = loadingCard ?? (resolving && resolving.card.clientId === client.id && onSearchPage ? resolving.card : null)
 
-  if (auth === 'checking') return null
   // Client accounts aren't live yet (see ClientPortal), so a saved client login goes back to the login screen.
+  const guideNavigate = useRef<(target: GuidedState) => Promise<boolean>>(async () => false)
+  guideNavigate.current = async (target) => {
+    const planId = GUIDED_IDS.plans[target.route ?? 'ai']
+    if (target.stepId === 'search') {
+      if (target === guideState && view === 'results' && query.keyword.trim().toLowerCase() === 'tofu recipe' && liveResults.some((video) => video.id === GUIDED_IDS.videoId)) return true
+      if (!await enterClient(GUIDED_IDS.clientId, 'search')) return false
+      setQuery((current) => ({ ...current, keyword: 'Tofu Recipe', platforms: ['instagram', 'tiktok'], days: 3650, maxLength: 0 }))
+      setSearchError(null)
+      return true
+    }
+    if (target.stepId === 'results') {
+      if (view === 'results' && query.keyword.trim().toLowerCase() === 'tofu recipe' && liveResults.some((video) => video.id === GUIDED_IDS.videoId)) {
+        setOpenVideoId(null)
+        return true
+      }
+      if (view !== 'search') {
+        if (!await enterClient(GUIDED_IDS.clientId, 'search')) return false
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      }
+      if (!searching) {
+        setQuery((current) => ({ ...current, keyword: 'Tofu Recipe', platforms: ['instagram', 'tiktok'] }))
+        runSearch('Tofu Recipe', ['instagram', 'tiktok'])
+      }
+      return true
+    }
+    if (target.stepId === 'breakdown' && ['results', 'research'].includes(view)) {
+      if (openVideoId !== GUIDED_IDS.videoId) openVideoDrawer(GUIDED_IDS.videoId)
+      return true
+    }
+    if (['canvas', 'edit', 'result'].includes(target.stepId) && view === 'canvas' && canvasContext?.resource.id === planId) {
+      const actions = guideCanvasActions.current
+      if (!actions || actions.resourceId !== planId) return true
+      if (!await actions.show(target.stepId as 'canvas' | 'edit' | 'result')) return false
+      const step = canvasStepFor(target)
+      return step ? await actions.focus(step.focus) : true
+    }
+    if (!await enterClient(GUIDED_IDS.clientId, 'research')) return false
+    // Let the original screen and its leave guard unmount before opening the next resource.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    if (target.stepId === 'breakdown') openVideoDrawer(GUIDED_IDS.videoId)
+    else if (target.stepId === 'script' || target.stepId === 'route') openPlan(planId)
+    else if (['canvas', 'edit', 'result'].includes(target.stepId)) {
+      if (!ideas.some((idea) => idea.id === planId)) return false
+      openPlanCanvas(planId)
+    }
+    return true
+  }
+  const guideReady = synced && auth !== 'checking' && !syncProblem
+  useEffect(() => {
+    if (!guideTarget || !guideReady) return
+    let cancelled = false
+    setGuideNavigationDone(null)
+    setGuideNavigating(true)
+    setGuideError('')
+    void guideNavigate.current(guideTarget).then((ok) => {
+      if (cancelled) return
+      setGuideNavigationDone(guideTarget)
+      setGuideNavigating(false)
+      if (!ok) { setGuideError('The original screen could not open. Please retry.'); setGuideTarget(null) }
+    }, () => {
+      if (!cancelled) { setGuideNavigating(false); setGuideError('The screen could not open. Your progress was kept.'); setGuideTarget(null) }
+    })
+    return () => { cancelled = true }
+  }, [guideTarget, guideReady])
+  useEffect(() => {
+    if (!guideTarget || guideNavigating || !guidedRuntime || guideNavigationDone !== guideTarget) return
+    const onCanvas = view === 'canvas'
+    if (['search', 'results'].includes(guideTarget.stepId) && searchError) {
+      setGuideError(searchError)
+      setGuideTarget(null)
+      return
+    }
+    if (onCanvas && guideCanvas.resourceId === canvasContext?.resource.id && guideCanvas.error) {
+      setGuideError(guideCanvas.error)
+      setGuideTarget(null)
+      return
+    }
+    // Canvas loads asynchronously; request the native editor only once its Board exists.
+    if (onCanvas && canvasContext?.resource.id === GUIDED_IDS.plans[guideTarget.route ?? 'ai'] && guideCanvasActions.current?.resourceId === canvasContext.resource.id &&
+      ((guideTarget.stepId === 'edit' && (!guideCanvas.editing || guideCanvas.exportOpen)) ||
+       (guideTarget.stepId === 'result' && (!guideCanvas.editing || !guideCanvas.exportOpen)))) {
+      void guideCanvasActions.current.show(guideTarget.stepId)
+      return
+    }
+    const targetCanvasStep = canvasStepFor(guideTarget)
+    if (onCanvas && targetCanvasStep && canvasContext?.resource.id === GUIDED_IDS.plans[guideTarget.route ?? 'ai'] && guideCanvasActions.current?.resourceId === canvasContext.resource.id && !matchesCanvasFocus(guideCanvas, targetCanvasStep.focus)) {
+      if (guideCanvas.busy || guideFocusTarget.current === guideTarget) return
+      const target = guideTarget
+      guideFocusTarget.current = target
+      void guideCanvasActions.current.focus(targetCanvasStep.focus).then((ok) => {
+        if (guideFocusTarget.current !== target) return
+        guideFocusTarget.current = null
+        if (!ok) {
+          setGuideError('The Canvas target could not be focused. Retry this step.')
+          setGuideTarget((current) => current === target ? null : current)
+        }
+      }, () => {
+        if (guideFocusTarget.current !== target) return
+        guideFocusTarget.current = null
+        setGuideError('The Canvas target could not be focused. Retry this step.')
+        setGuideTarget((current) => current === target ? null : current)
+      })
+      return
+    }
+    if (guideTarget === guideState && guideTarget.stepId === 'search' && view === 'results' && !searching && !searchError && query.keyword.trim().toLowerCase() === 'tofu recipe' && guideResultIds.includes(GUIDED_IDS.videoId)) {
+      setGuideTarget({ ...guideTarget, stepId: 'results' })
+      return
+    }
+    const observed = { view, workspace, searchQuery: query.keyword, resultVideoIds: guideResultIds, drawerVideoId: openVideoId, planId: planIdeaId,
+      canvasId: canvasContext?.resource.id ?? null, editing: guideCanvas.editing, exportOpen: guideCanvas.exportOpen,
+      ready: guideReady && !searchError && !cardSearch && (onCanvas ? guideCanvas.ready && guideCanvas.resourceId === canvasContext?.resource.id && guideCanvasActions.current?.resourceId === canvasContext?.resource.id : true), busy: !!cardSearch || (onCanvas && guideCanvas.busy) }
+    if (matchesGuidedScreen(guideTarget.stepId, guideTarget.route, observed)) {
+      setGuideState(guideTarget)
+      saveGuidedState(guidedRuntime.session, guideTarget)
+      setGuideTarget(null)
+    }
+  }, [guideTarget, guideNavigationDone, guideNavigating, guidedRuntime, view, workspace, openVideoId, planIdeaId, canvasContext, guideCanvas, guideReady, guideState, query.keyword, liveResults, guideResultIds, searchError, searching, cardSearch])
+  useEffect(() => {
+    if (guidedRuntime && guideState?.active && guideState.stepId === 'search' && !guideTarget && !searching && !searchError && view === 'results' && query.keyword.trim().toLowerCase() === 'tofu recipe' && guideResultIds.includes(GUIDED_IDS.videoId)) {
+      setGuideTarget({ ...guideState, stepId: 'results' })
+    }
+  }, [guidedRuntime, guideState, guideTarget, searching, searchError, view, query.keyword, liveResults, guideResultIds])
+  const activeCanvasStep = guideState ? canvasStepFor(guideState) : null
+  const canvasReplayReady = !!activeCanvasStep && (activeCanvasStep.minimumVersions ? (guideCanvas.replayCounts?.[activeCanvasStep.focus.nodeIds[0]] ?? 0) >= activeCanvasStep.minimumVersions : !!guideCanvas.replayedNodeIds?.includes(activeCanvasStep.focus.nodeIds[0]))
+  const canvasCanContinue = activeCanvasStep?.requireSelection ? !!guideCanvas.selectedOnTimelineNodeIds?.includes(activeCanvasStep.focus.nodeIds[0]) && (guideCanvas.replayCounts?.[activeCanvasStep.focus.nodeIds[0]] ?? 0) >= 2 : !activeCanvasStep?.generation || canvasReplayReady || !!guideState?.skippedCanvasSteps?.includes(activeCanvasStep.id)
+  const moveGuide = (direction: 'next' | 'previous', skip = false) => {
+    if (!guideState?.active || guideTarget || guideNavigating || (view === 'canvas' && guideCanvas.busy) || pendingSave) return
+    if (direction === 'next' && guideState.stepId === 'results') {
+      if (guideReferenceSaved) setGuideTarget({ ...guideState, stepId: 'research' })
+      else askGuideSave()
+      return
+    }
+    if (direction === 'next' && !canvasCanContinue && !skip) return
+    let next = direction === 'next' && guideState.stepId === 'route' ? { ...guideState, route: 'shoot' as const } : guideState
+    if (direction === 'next' && activeCanvasStep?.generation) {
+      const skipped = (guideState.skippedCanvasSteps ?? []).filter((id) => id !== activeCanvasStep.id)
+      if (skip && !canvasReplayReady) skipped.push(activeCanvasStep.id)
+      next = { ...guideState, skippedCanvasSteps: skipped }
+    }
+    setGuideTarget(requestedGuidedState(next, direction))
+  }
+
+  if (auth === 'checking') return null
+
   const gate = auth === 'signed-out' ? { kind: 'signed-out' as const } : { signedIn: auth === 'signed-in' || signedIn }
   if (nextView(gate, 'app') === 'login' || role === 'client') {
     // Landing and sign-in stay in English whatever the setting is.
@@ -1444,6 +1787,7 @@ export default function App() {
       <AppContext.Provider value={appContext}>
         {/* stream A: after login, staff land on the all-clients overview */}
         <LoginScreen
+          onGuidedDemo={() => startGuidedDemo()}
           real={auth === 'signed-out'}
           startAtLogin={auth === 'signed-out' && returnTo.current !== null}
           startOn={signedOut ? 'login' : 'landing'}
@@ -1468,10 +1812,17 @@ export default function App() {
     // Same as the signed-out landing: English whatever the setting is. Returning re-applies the user's language.
     setActiveLang('en')
     document.documentElement.lang = 'en'
-    const backToApp = () => setShowLanding(false)
+    const backToApp = () => {
+      if (guidedRuntime && guideState) {
+        const stopped = { ...guideState, active: false }
+        saveGuidedState(guidedRuntime.session, stopped)
+        setGuideState(stopped); setGuideTarget(null)
+      }
+      setShowLanding(false)
+    }
     return (
       <AppContext.Provider value={appContext}>
-        <LandingAltitude onLogIn={backToApp} onDemo={backToApp} />
+        <LandingAltitude onLogIn={backToApp} onDemo={backToApp} onGuidedDemo={() => startGuidedDemo()} />
       </AppContext.Provider>
     )
   }
@@ -1499,7 +1850,7 @@ export default function App() {
   return (
     <AppContext.Provider value={appContext}>
     {/* Keyed by language so every screen redraws in the new one (the switch happens on Settings, which holds no work in progress). */}
-    <div className={`shell${view === 'canvas' ? ' is-compact' : ''}${view === 'canvas' && canvasFull ? ' is-full' : ''}`} key={lang}>
+    <div className={`shell${sideCompact ? ' is-compact' : ''}${view === 'canvas' && canvasFull ? ' is-full' : ''}`} key={lang}>
       <Sidebar
         clients={clients}
         workspace={workspace}
@@ -1516,7 +1867,9 @@ export default function App() {
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
         live={live}
-        compact={view === 'canvas'}
+        compact={sideCompact}
+        onToggleWide={view === 'canvas' ? () => setSideWide((w) => !w) : undefined}
+        editing={canvasEditor}
       />
 
       <div className="shell-main">
@@ -1577,7 +1930,7 @@ export default function App() {
               // Rows the team saved (not the made-up sample rows), so the demo's suggestions don't all disappear.
               researched={new Set(myResearch.filter((e) => e.source !== 'sample').map((e) => e.videoId))}
               onSave={askSave}
-              onUndoSave={(videoId) => removeResearch(researchId(client.id, videoId))}
+              onUndoSave={(videoId) => removeResearch(researchRowId(videoId))}
               onPlanShots={(videoId) => planNow(videoId)}
               onOpenPlan={openPlan}
               onOpenPlans={openPlans}
@@ -1607,7 +1960,7 @@ export default function App() {
             />
           )}
 
-          {inClient && view === 'search' && (
+          {inClient && view === 'search' && !cardSearch && (
             <SearchScreen
               query={query}
               setQuery={setQuery}
@@ -1630,8 +1983,6 @@ export default function App() {
               target={client.monthlyTarget}
               lastSearch={lastSearch}
               onBackToResults={backToResults}
-              recent={recentRows}
-              onOpenRecent={openRecent}
               saved={savedRows}
               coverOf={(id) => videoById.get(id)?.thumbnail}
               onOpenResearch={() => setView('research')}
@@ -1640,8 +1991,12 @@ export default function App() {
             />
           )}
 
-          {inClient && view === 'results' && (
+          {inClient && view === 'results' && !cardSearch && (
             <ResultsScreen
+              guidedSave={guidedRuntime ? { saved: guideReferenceSaved, onSave: askGuideSave } : undefined}
+              recommendedVideoId={guidedRuntime ? GUIDED_IDS.videoId : undefined}
+              initialFilters={guidedRuntime ? { ...DEFAULT_FILTERS, viewsMin: 0, followersMax: 0 } : undefined}
+              onVisibleResults={guidedRuntime ? reportGuideResults : undefined}
               error={searchError}
               failed={live ? searchFailed : []}
               empty={live ? searchEmpty : []}
@@ -1649,7 +2004,6 @@ export default function App() {
               query={query}
               setQuery={setQuery}
               interp={interp}
-              answer={answer}
               formats={formats}
               allVideos={videos}
               onSearch={runSearch}
@@ -1697,7 +2051,10 @@ export default function App() {
               ideaStatus={new Map(shownIdeas.filter((i) => i.clientId === client.id).map((i) => [i.videoId, i.status]))}
               inResearch={inResearch}
               onOpen={openVideoDrawer}
-              onToggleSave={toggleSave}
+              onToggleSave={(videoId) => {
+                if (guidedRuntime && videoId === GUIDED_IDS.videoId) askGuideSave()
+                else toggleSave(videoId)
+              }}
               onGoResearch={() => setView('research')}
               savedIn={savedIn}
               blockedFormatIds={blockedFormatIds}
@@ -1713,7 +2070,7 @@ export default function App() {
             <ResearchScreen
               client={client}
               entries={myResearch}
-              statusOf={(e) => researchStatus(e, shownIdeas)}
+              statusOf={(e) => researchStatus(e, guidedRuntime ? guideIdeas : shownIdeas, guidePicked)}
               onUpdate={(id, patch) => setResearch((prev) => prev.map((e) => (e.id === id ? { ...e, ...patch } : e)))}
               onRemove={removeResearch}
               onPick={pickRow}
@@ -1738,7 +2095,7 @@ export default function App() {
               onFindIdeas={() => navTo('search')}
               platforms={SEARCH_PLATFORMS}
               slots={researchSlots.filter((s) => s.clientId === client.id).sort((a, b) => a.number - b.number)}
-              summaryOf={(slot) => slotSummary(slot, research, shownIdeas)}
+              summaryOf={(slot) => slotSummary(slot, guidedRuntime ? research.filter((e) => !guideHidden(e)) : research, guidedRuntime ? guideIdeas : shownIdeas)}
               onCreateSlot={({ number, topic, dueDate, refs }) => {
                 const slot = newSlot(client.id, researchSlots, topic, dueDate, Date.now(), number)
                 setResearchSlots((prev) => [...prev, slot])
@@ -1809,6 +2166,32 @@ export default function App() {
             />
           )}
 
+          {inClient && view === 'storyboardPick' && (
+            <CanvasPick
+              clientId={client.id}
+              clientName={client.name}
+              plans={shownIdeas.filter((i) => i.clientId === client.id)}
+              videoById={videoById}
+              formatById={formatById}
+              onPick={openStoryboard}
+              onWorkspace={openWorkspace}
+              copy={{ title: t('shell.storyboardPick.title'), intro: t('shell.storyboardPick.intro') }}
+              hideCreate
+            />
+          )}
+
+          {inClient && view === 'editPick' && (
+            <BoardPick
+              clientName={client.name}
+              plans={approvedPlans(shownIdeas, client.id)}
+              videoById={videoById}
+              formatById={formatById}
+              onPick={makeVideo}
+              onGoPlans={() => setView('shortlist')}
+              copy={{ title: t('shell.editPick.title'), intro: t('shell.editPick.intro'), empty: t('shell.editPick.empty'), go: t('shell.side.plans') }}
+            />
+          )}
+
           {inClient && view === 'boardPick' && (
             <BoardPick
               clientName={client.name}
@@ -1824,15 +2207,23 @@ export default function App() {
           {inClient && view === 'canvas' && canvasContext && (
             <Suspense fallback={<p className="muted">{t('canvas.loading')}</p>}>
               <CanvasScreen
+                key={`${canvasContext.resource.id}:${canvasEditor ? 'edit' : 'canvas'}`}
                 context={canvasContext}
                 registerLeaveGuard={registerCanvasLeaveGuard}
+                registerGuide={guidedRuntime ? registerGuideCanvas : undefined}
+                onGuideState={guidedRuntime ? setGuideCanvas : undefined}
                 onShotsChange={(shots) => {
                   if (canvasContext.resource.kind !== 'legacy-plan') return
                   const id = canvasContext.resource.id
                   setIdeas((prev) => prev.map((idea) => idea.id === id ? { ...idea, shots } : idea))
                   setCanvasContext((ctx) => ctx?.resource.id === id ? { ...ctx, shots } : ctx)
                 }}
-                onBack={() => setView('canvasPick')}
+                onBack={() => {
+                  // Opened from the storyboard: Back returns to that plan's storyboard.
+                  // The canvas already ran its leave guard; flipping the editor flag through setView would remount it first.
+                  if (planFrom === 'storyboard') withScreenTransition(() => { setCanvasEditor(false); setViewRaw('storyboard') })
+                  else setView('canvasPick')
+                }}
                 openEditor={canvasEditor}
                 clientName={clients.find((c) => c.id === canvasContext.clientId)?.name ?? client.name}
                 fullscreen={canvasFull}
@@ -1841,8 +2232,34 @@ export default function App() {
             </Suspense>
           )}
 
+          {inClient && view === 'storyboard' && canvasContext && canvasContext.resource.kind === 'legacy-plan' && (
+            <Suspense fallback={<p className="muted">{t('canvas.loading')}</p>}>
+              <StoryboardScreen
+                key={canvasContext.resource.id}
+                context={canvasContext}
+                onShotsChange={(shots) => {
+                  const id = canvasContext.resource.id
+                  setIdeas((prev) => prev.map((idea) => idea.id === id ? { ...idea, shots } : idea))
+                  setCanvasContext((ctx) => ctx?.resource.id === id ? { ...ctx, shots } : ctx)
+                }}
+                onOpenEditor={() => makeVideo(canvasContext.resource.id)}
+                // The same approval the board's Approve uses (decide); the grid then unlocks without reopening.
+                onApprove={role === 'manager' ? () => {
+                  const id = canvasContext.resource.id
+                  decide(id, { kind: 'approved' })
+                  setCanvasContext((ctx) => ctx?.resource.id === id ? { ...ctx, readOnly: false } : ctx)
+                } : undefined}
+                onBack={() => setView('storyboardPick')}
+                referenceCover={videoById.get(ideas.find((i) => i.id === canvasContext.resource.id)?.videoId ?? '')?.thumbnail}
+              />
+            </Suspense>
+          )}
+
           {inClient && view === 'plan' && planIdea && planVideo && planFormat && planClient && (
             <PlanScreen
+              live={live}
+              preparedScript={!!guidedRuntime && planVideo.id === GUIDED_IDS.videoId}
+              localPlayback={guidedRuntime ? planVideo.id === GUIDED_IDS.videoId ? '/demo-assets/source.mp4' : instagramPlayback(planVideo) : undefined}
               idea={planIdea}
               video={planVideo}
               format={planFormat}
@@ -1850,7 +2267,9 @@ export default function App() {
               onChange={(patch) => setIdeas((prev) => prev.map((i) => (i.id === planIdea.id ? { ...i, ...patch } : i)))}
               onBack={() => setView(planFrom)}
               backLabel={backLabel[planFrom]}
-              onOpenCanvas={(editor) => openCanvas(planIdea, planFormat.shotList, editor)}
+              // Beta: the approved plan goes on to the storyboard, not the old node canvas; the cut panel's
+              // "Make the video" still opens the editor.
+              onOpenCanvas={(editor) => (editor ? openCanvas(planIdea, planFormat.shotList, true) : openPlanCanvas(planIdea.id))}
               onFindMore={planAnother}
               onPlanAnother={planAnother}
               onGoApprovals={() => setView('shortlist')} // stream B: the board replaces Approvals
@@ -1888,24 +2307,47 @@ export default function App() {
         </main>
       </div>
 
+      {guidedRuntime && guideState && !openVideoId && !pendingSave && <GuidedTour state={guideState} lang={lang} busy={!!cardSearch || !!guideTarget || guideNavigating || (view === 'canvas' && guideCanvas.busy)} error={guideError}
+        onNext={() => moveGuide('next')} onPrevious={() => moveGuide('previous')}
+        canContinue={canvasCanContinue} onSkip={() => moveGuide('next', true)}
+        onRoute={(route) => setGuideTarget({ ...guideState, stepId: 'canvas', route, canvasStep: 'shots', skippedCanvasSteps: [] })}
+        onReset={() => { void withCanvasLeave(() => guidedRuntime.reset()) }}
+        onExit={() => {
+          const stopped = { ...guideState, active: false }
+          saveGuidedState(guidedRuntime.session, stopped)
+          setGuideState(stopped); setGuideTarget(null); setGuideNavigating(false); setGuideError('')
+        }} />}
       {pendingSave && videoById.has(pendingSave.videoId) && (
         <SaveToVideo
           account={videoById.get(pendingSave.videoId)!.handle}
           slots={myVideos}
           onCancel={() => setPendingSave(null)}
           onPick={(slotId) => {
-            if (pendingSave.move) {
+            if (pendingSave.guided) saveGuideReference(slotId)
+            else if (pendingSave.move) {
               moveSaved(pendingSave.videoId, slotId)
               setSavedNote({ videoId: pendingSave.videoId })
             } else saveToResearch(pendingSave.videoId, slotId ?? undefined)
             pendingSave.onSaved?.()
             setPendingSave(null)
           }}
+          onNewVideo={
+            pendingSave.guided || pendingSave.move
+              ? undefined
+              : () => {
+                  const slot = newSlot(client.id, researchSlots, '')
+                  setResearchSlots((prev) => [...prev, slot])
+                  saveToResearch(pendingSave.videoId, slot.id)
+                  pendingSave.onSaved?.()
+                  setPendingSave(null)
+                }
+          }
         />
       )}
 
       {openVideo && openFormat && (
         <BreakdownPanel
+          localPlayback={guidedRuntime ? openVideo.id === GUIDED_IDS.videoId ? '/demo-assets/source.mp4' : instagramPlayback(openVideo) : undefined}
           video={openVideo}
           format={openFormat}
           cohort={cohorts.get(openVideo.id)}
@@ -1914,8 +2356,9 @@ export default function App() {
           status={ideas.find((i) => i.clientId === client.id && i.videoId === openVideo.id)?.status} // stream B
           inResearch={inResearch.has(openVideo.id)}
           onClose={() => setOpenVideoId(null)}
-          onSave={() => toggleSave(openVideo.id)}
+          onSave={() => guidedRuntime && openVideo.id === GUIDED_IDS.videoId ? askGuideSave() : toggleSave(openVideo.id)}
           onPlan={() => planFromVideo(openVideo.id)}
+          onPlanNow={() => planNow(openVideo.id)}
           onGoResearch={
             view === 'research'
               ? undefined
@@ -1936,7 +2379,7 @@ export default function App() {
           where={savedWhere}
           onChange={myVideos.length ? () => setPendingSave({ videoId: savedNote.videoId, move: true }) : undefined}
           onUndo={() => {
-            removeResearch(researchId(client.id, savedNote.videoId))
+            removeResearch(researchRowId(savedNote.videoId))
             setSavedNote(null)
           }}
           onDismiss={dismissSaved}

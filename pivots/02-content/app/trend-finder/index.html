@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en" data-ui="altitude">
+<html lang="en" data-ui="altitude" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Remake</title>
     <script>
-      // Apply the saved Light / Dark choice before first paint (System sets nothing). Keep in step with src/lib/theme.ts.
+      // Light is the default before first paint; retain an explicit saved Dark choice.
       try {
         var t = localStorage.getItem('remake.theme')
         if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t)
@@ -20,7 +20,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Geist+Mono:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Geist+Mono:wght@400;500;600&family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=Manrope:wght@400;500;600;700&display=swap"
     />
     <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=sentient@400,500,700&display=swap" />
   </head>

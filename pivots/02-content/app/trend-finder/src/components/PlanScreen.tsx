@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Client, Format, SavedIdea, Shot, Video } from '../types'
 import { useApp, useManagerName } from '../lib/appContext'
-import { byFollowers, compact, scoreBase, platformName } from '../lib/metrics'
+import { compareOf, compact, platformName } from '../lib/metrics'
 import { dueLabel } from '../lib/dates'
 import type { Decision } from '../lib/memory'
 import { BestVideo } from './BestVideo'
@@ -18,8 +18,12 @@ import { CutPanel } from './CutPanel'
 import { PublishPanel } from './publish/PublishPanel'
 import { newShotId } from '../lib/storyboard'
 import { t } from '../lib/i18n'
+import { videoTitle } from '../lib/videoTitle'
 
 interface Props {
+  live?: boolean
+  localPlayback?: string
+  preparedScript?: boolean
   idea: SavedIdea
   video: Video
   format: Format
@@ -40,6 +44,7 @@ interface Props {
 
 export function PlanScreen(p: Props) {
   const { idea, video, format, client, onChange, onBack, onFindMore, onGoApprovals, onDecide, onOpenCanvas } = p
+  const cmp = compareOf(video)
   // The person who approves plans, from the agency settings. Only a signed-in manager decides here;
   // a team member's plan is decided by the manager (in the app or on the review link).
   const APPROVER = useManagerName()
@@ -102,22 +107,42 @@ export function PlanScreen(p: Props) {
   const script = savedScript(idea.script)
   const scriptStale = !!script && scriptOutOfDate(script, shots)
   const [writing, setWriting] = useState(false)
+  const [scriptError, setScriptError] = useState('')
+  const scriptRequest = useRef({ sequence: 0, pending: false })
+  useEffect(() => {
+    const request = scriptRequest.current
+    request.sequence++
+    setScriptError('')
+    return () => { request.sequence++ }
+  }, [idea.id, shots, idea.script])
   // Writing it again over the user's own changes asks first.
   const [confirmFor, setConfirmFor] = useState<string | null>(null)
   const confirmRewrite = confirmFor === idea.id
   // "Script written", for the plan it was written for, until the shot list changes.
   const [writtenFor, setWrittenFor] = useState<string | null>(null)
   const writeScriptNow = async () => {
+    if (scriptRequest.current.pending) return
+    if (p.preparedScript) {
+      requestAnimationFrame(() => document.getElementById('plan-script')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
+      return
+    }
+    scriptRequest.current.pending = true
+    const request = ++scriptRequest.current.sequence
     setConfirmFor(null)
+    setScriptError('')
     setWriting(true)
     try {
       // Shot 1 says the picked hook; with none picked yet, the first suggested one.
       const hook = shots[0]?.line?.trim() || suggestedHooks(shots, format, video, client)[0]?.text || ''
-      const next = await draftScript(idea.id, { shots, hook, client })
+      const next = await draftScript(idea.id, { shots, hook, client }, p.live, !!script?.edited)
+      if (request !== scriptRequest.current.sequence) return
       onChange({ script: next })
       setWrittenFor(idea.id)
       requestAnimationFrame(() => document.getElementById('plan-script')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
+    } catch (error) {
+      if (request === scriptRequest.current.sequence) setScriptError(error instanceof Error ? error.message : t('plan.sb.err.write'))
     } finally {
+      scriptRequest.current.pending = false
       setWriting(false)
     }
   }
@@ -135,20 +160,20 @@ export function PlanScreen(p: Props) {
             </button>
             {/* The stage's header: the video's title, its account, then followers → views */}
             <div className="plan-stage-head">
-              <h2 className="plan-stage-title">{video.hook}</h2>
+              <h2 className="plan-stage-title">{videoTitle(video.hook)}</h2>
               <span className="plan-stage-handle">{video.handle}</span>
               <span className="best-compare tile-cmp plan-stage-cmp">
-                <span className="cmp-num cmp-from">{scoreBase(video) > 0 ? compact(scoreBase(video)) : '–'}</span>
+                <span className="cmp-num cmp-from">{cmp.base > 0 ? compact(cmp.base) : '–'}</span>
                 <span className="cmp-arrow" aria-hidden="true">→</span>
                 <span className="cmp-num cmp-to">{compact(video.views)}</span>
-                <span className="cmp-cap">{byFollowers(video) ? t('find.res.cmpFollowers') : t('find.res.cmpUsual')}</span>
+                <span className="cmp-cap">{cmp.followers ? t('find.res.cmpFollowers') : t('find.res.cmpUsual')}</span>
                 <span />
                 <span className="cmp-cap">{t('find.tile.cmpViews')}</span>
               </span>
             </div>
           </div>
           <div className="plan-stage-video">
-            <BestVideo key={video.id} video={video} control={playerControl} />
+            <BestVideo key={video.id} localPlayback={p.localPlayback} video={video} control={playerControl} />
           </div>
           {/* Under the video: the link to watch the original */}
           <div className="tile-body plan-ref-info">
@@ -180,11 +205,18 @@ export function PlanScreen(p: Props) {
               <h2 id="plan-shots-title">{t('plan.screen.shots')}</h2>
             </header>
             {shots.length === 0 && !editable && <p className="muted small">{t('plan.screen.noShots')}</p>}
-            {shots.length === 0 && editable && format.shotList.length === 0 && !format.why.first3s.startsWith('Breaking down') && (
-              <p className="small muted" role="status">
-                {t('plan.screen.noBreakdown')}
-              </p>
-            )}
+            {shots.length === 0 && editable && format.shotList.length === 0 && (() => {
+              // The AI shot list runs in the background and reports into format.why.first3s (App breakDown):
+              // show that progress, or its failure, instead of an empty "+ Add a shot".
+              const said = format.why.first3s
+              const busy = said.startsWith(t('shell.breakdown.progress', { step: '' }).replace(/[:：]\s*…$/, ''))
+              const failed = said.startsWith(t('shell.breakdown.failed'))
+              return (
+                <p className={`small ${failed ? 'error' : 'muted'}`} role="status">
+                  {busy || failed ? said : t('plan.screen.noBreakdown')}
+                </p>
+              )
+            })()}
             {/* Shots as numbered storyboard frames; they wrap into rows. "+ Add a shot" is the last tile. */}
             <ol className="shot-frames">
               {shots.map((s, i) => (
@@ -297,13 +329,14 @@ export function PlanScreen(p: Props) {
             )}
           </section>
 
+          {scriptError && <p className="error" role="alert">{scriptError}</p>}
           {script && (
             <PlanScript
               script={script}
               stale={scriptStale}
               editable={editable}
-              onChange={(next) => onChange({ script: next })}
-              onRewrite={askWriteScript}
+              onChange={(next) => { scriptRequest.current.sequence++; onChange({ script: next }) }}
+              onRewrite={writing ? undefined : askWriteScript}
             />
           )}
 
@@ -312,7 +345,7 @@ export function PlanScreen(p: Props) {
             <>
               <ShotChecklist key={idea.id} ideaId={idea.id} status={idea.status} shots={shots} onProgress={onTakesProgress} />
               <CutPanel key={`cut-${idea.id}`} ideaId={idea.id} status={idea.status} shotCount={shots.length} takesRevision={takesRevision} onOpenCanvas={onOpenCanvas} />
-              <PublishPanel key={`pub-${idea.id}`} ideaId={idea.id} status={idea.status} shotCount={shots.length} />
+              {!p.preparedScript && <PublishPanel key={`pub-${idea.id}`} ideaId={idea.id} status={idea.status} shotCount={shots.length} />}
             </>
           )}
 
@@ -409,7 +442,7 @@ export function PlanScreen(p: Props) {
               {t('plan.screen.bar.approvedDue', { due: dueLabel(idea.dueDate).text })}
             </span>
             <button type="button" className="btn btn-primary" onClick={() => onOpenCanvas()}>
-              {t('canvas.open')}
+              {t('plan.screen.bar.openStoryboard')}
             </button>
           </>
         )}

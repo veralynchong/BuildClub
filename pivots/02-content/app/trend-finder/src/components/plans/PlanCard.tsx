@@ -1,10 +1,11 @@
 import { useDraggable } from "@dnd-kit/core";
 import type { Format, SavedIdea, Video } from "../../types";
-import { byFollowers, compact, scoreBase } from "../../lib/metrics";
+import { compareOf, compact } from "../../lib/metrics";
 import { Thumb } from "../Thumb";
 import { useManagerName } from "../../lib/appContext";
 import { lastSentBack } from "../../lib/memory";
 import { t } from "../../lib/i18n";
+import { videoTitle } from "../../lib/videoTitle";
 import type { Column, DragData } from "./moves";
 
 const truncate = (s: string, max = 80) => (s.length > max ? `${s.slice(0, max).trimEnd()}…` : s);
@@ -28,8 +29,7 @@ export function PlanCardBody({
 }) {
   const manager = useManagerName();
   const last = idea.status !== "rejected" ? lastSentBack(idea) : undefined;
-  const followers = byFollowers(v);
-  const base = followers ? v.followers : scoreBase(v);
+  const { base, followers } = compareOf(v);
   const fromNum = base > 0 ? compact(base) : "–";
   const fromCap = followers ? t("find.res.cmpFollowers") : t("find.res.cmpUsual");
   return (
@@ -37,7 +37,7 @@ export function PlanCardBody({
       <Thumb video={v} />
       <div className="board-card-body">
         {videoNo !== undefined && <span className="plans-card-videono">{t("plan.card.videoNo", { n: videoNo })}</span>}
-        <strong className="plans-card-hook">{v.hook}</strong>
+        <strong className="plans-card-hook">{videoTitle(v.hook)}</strong>
         <span className="small muted plans-card-handle">{v.handle}</span>
         <span className="best-compare tile-cmp">
           <span className="cmp-num cmp-from">{fromNum}</span>

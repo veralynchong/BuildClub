@@ -1,0 +1,146 @@
+/* Storyboard grid screen. Tokens come from theme-remake.css; buttons reuse .btn from components.css. */
+.sg { display: flex; flex-direction: column; min-width: 0; color: var(--fg); }
+.sg-loading { padding: 40px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.sg-top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 22px; border-bottom: 1px solid var(--line); }
+.sg-top h1 { font-family: var(--font-serif); font-weight: 600; font-size: 24px; letter-spacing: var(--tracking-tight); margin: 0; flex: 1; min-width: 0; }
+.sg-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.sg-budget, .sg-mono { font-family: var(--font-mono); font-size: 12px; font-weight: 500; }
+.sg-budget { color: var(--muted); }
+.sg-muted { color: var(--muted); font-size: 12.5px; }
+.sg-notice { display: flex; align-items: center; gap: 12px; margin: 0; padding: 10px 22px; background: var(--rising-soft); color: var(--rising); font-size: 13px; }
+.sg-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 22px; border-bottom: 1px solid var(--line); }
+.sg-seg { display: flex; border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 2px; background: var(--surface); }
+.sg-seg button { border: 0; background: none; border-radius: var(--radius-pill); padding: 3px 11px; cursor: pointer; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.sg-seg button.on { background: var(--ink); color: var(--canvas); }
+
+.sg-grid { --n: 4; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 20px; padding: 22px; max-width: calc(var(--n) * 200px + (var(--n) - 1) * 20px + 44px); }
+.sg-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sg-frame { position: relative; aspect-ratio: 9 / 16; border-radius: var(--radius-sm); overflow: hidden; background: var(--navy-deep); cursor: pointer; outline: 2px solid transparent; outline-offset: 2px; transition: outline-color 0.16s; }
+.sg-sel .sg-frame { outline-color: var(--blue); }
+.sg-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sg-frame img.sg-ref { opacity: 0.55; filter: grayscale(0.3); }
+.sg-ref + .sg-empty { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+.sg-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; text-align: center; color: var(--on-navy-muted); font-size: 12.5px; }
+.sg-badge { position: absolute; top: 6px; font: 500 11px var(--font-mono); color: #fff; background: rgb(0 0 0 / 0.5); padding: 0 7px; border-radius: var(--radius-pill); }
+.sg-n { left: 6px; }
+.sg-t { right: 6px; }
+.sg-status { position: absolute; left: 8px; right: 8px; bottom: 8px; text-align: center; font: 600 11.5px var(--font-sans); padding: 4px; border-radius: var(--radius-pill); background: rgb(0 0 0 / 0.6); color: #fff; }
+.sg-status small { display: block; font-weight: 400; font-size: 10.5px; opacity: 0.85; }
+.sg-status.sg-warn { background: var(--mustard); color: var(--on-mustard); }
+.sg-hover { position: absolute; inset: auto 6px 6px 6px; display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; opacity: 0; transition: opacity 0.16s; }
+.sg-status ~ .sg-hover { bottom: 38px; }
+.sg-card:hover .sg-hover, .sg-sel .sg-hover, .sg-hover:focus-within { opacity: 1; }
+.sg-hover button { border: 0; border-radius: var(--radius-pill); padding: 3px 9px; font-size: 11.5px; font-weight: 600; background: rgb(255 255 255 / 0.92); color: var(--ink); cursor: pointer; }
+.sg-hover button:disabled { opacity: 0.5; cursor: not-allowed; }
+.sg-ver { display: flex; align-items: center; font: 500 11px var(--font-mono); color: var(--muted); }
+.sg-ver button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; }
+.sg-ver button:disabled { opacity: 0.35; cursor: default; }
+.sg-fld { display: flex; flex-direction: column; gap: 1px; }
+.sg-fld label { font: 500 10.5px var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.sg-fld p { margin: 0; font-size: 13px; line-height: 1.4; }
+.sg-fld p.sg-muted { font-size: 13px; }
+.sg-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.sg-chip { display: inline-flex; font: 500 11px var(--font-mono); padding: 1px 8px; border-radius: var(--radius-pill); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+
+.sg-listwrap { overflow-x: auto; padding: 22px; }
+.sg-table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 13px; }
+.sg-table th, .sg-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.sg-table th { font: 500 11px var(--font-mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.sg-thumb { width: 34px; aspect-ratio: 9 / 16; border-radius: var(--radius-xs); overflow: hidden; background: var(--navy-deep); }
+.sg-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.sg-pop { position: fixed; z-index: 50; width: 320px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-float); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.sg-pop-head { display: flex; justify-content: space-between; align-items: center; }
+.sg-pop label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.sg-pop textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px; background: var(--canvas); color: var(--fg); font: 12px/1.5 var(--font-mono); resize: vertical; }
+.sg-pop textarea.sg-auto { color: var(--muted); }
+.sg-pop select, .sg-pop input { width: 100%; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 8px; padding: 4px 6px; background: var(--canvas); color: var(--fg); font-size: 12.5px; }
+.sg-pop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sg-link { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--blue); font-size: 12.5px; cursor: pointer; text-decoration: underline; }
+.sg-link:disabled { opacity: 0.5; cursor: not-allowed; }
+.sg-note { margin: 0; padding: 10px 22px; background: var(--mustard); color: var(--on-mustard); font-size: 13px; display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+
+.sg-listbar { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.sg-takes { margin-top: 28px; }
+.sg-takes h2 { font-size: 15px; margin: 0 0 10px; }
+
+@media print {
+  .sidebar, .mobile-bar, .sg-top, .sg-tools, .sg-notice, .sg-note, .sg-listbar, .sg-takes, .sg-pop { display: none !important; }
+  .sg-listwrap { overflow: visible; padding: 0; }
+  .sg-table { min-width: 0; font-size: 11px; }
+  .sg-table tr { break-inside: avoid; }
+}
+.sg-takecell { white-space: nowrap; }
+.sg-takecell .take-add { margin-left: 8px; }
+.sg-takecell .error { white-space: normal; margin: 4px 0 0; }
+
+/* ---- Remake shell look (UI edit v1, 15 Nov 2026), restyle only: same layout and controls. ----
+   Same dotted canvas, serif heading, navy view switch, sky hover and hairline white cards as Research and Plans
+   (research.css, plans-board.css, interactive.css). Tokens only, so dark mode follows theme-remake.css. */
+:root[data-ui="altitude"] .shell-main:has(.sg) {
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, var(--line-strong) 1px, transparent 1.2px);
+  background-size: 20px 20px;
+}
+:root[data-ui="altitude"] .sg { gap: 20px; }
+:root[data-ui="altitude"] .sg-top { padding: 0 0 4px; border-bottom: 0; gap: 16px; }
+:root[data-ui="altitude"] .sg-top h1 { font: 400 40px/1.1 var(--font-serif); letter-spacing: -0.02em; }
+:root[data-ui="altitude"] .sg-budget { font: 500 12px/1.5 var(--font-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+:root[data-ui="altitude"] .sg-notice,
+:root[data-ui="altitude"] .sg-note { border-radius: var(--radius); padding: 12px 16px; }
+
+/* Tools bar: one white hairline card on the dots */
+:root[data-ui="altitude"] .sg-tools {
+  padding: 10px 12px 10px 10px; gap: 16px; border: 1px solid var(--line); border-radius: var(--radius-pill, 999px);
+  background: var(--surface);
+}
+:root[data-ui="altitude"] .sg-tools .sg-bar { gap: 10px; }
+:root[data-ui="altitude"] .sg-tools .sg-muted { font: 500 11px/16px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+
+/* Segmented switches: the Research view switch (navy track, white pill with navy text) */
+:root[data-ui="altitude"] .sg-seg { gap: 2px; padding: 4px; border: 0; background: var(--navy); }
+:root[data-ui="altitude"] .sg-seg button {
+  min-height: 30px; padding: 0 14px; color: var(--on-navy); font: 500 13px/1 var(--font-sans);
+}
+:root[data-ui="altitude"] .sg-seg button.on { background: #ffffff; color: var(--navy); font-weight: 600; }
+:root[data-ui="altitude"] .sg-seg button:not(.on):hover { background: color-mix(in srgb, var(--sky) 20%, transparent); }
+:root[data-ui="altitude"] .sg-seg button:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+
+/* Shot cards: white hairline cards, like the Plans cards */
+:root[data-ui="altitude"] .sg-grid { gap: 20px; padding: 4px 0 24px; max-width: calc(var(--n) * 224px + (var(--n) - 1) * 20px); }
+:root[data-ui="altitude"] .sg-card {
+  gap: 10px; padding: 12px 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+}
+:root[data-ui="altitude"] .sg-sel { border-color: var(--sky); box-shadow: 0 0 0 1px var(--sky); }
+:root[data-ui="altitude"] .sg-frame { border-radius: var(--radius-sm); outline: 0; background-color: var(--navy);
+  background-image: radial-gradient(circle at 1px 1px, var(--navy-dot) 1px, transparent 1.5px); background-size: 12px 12px; }
+:root[data-ui="altitude"] .sg-sel .sg-frame { outline: 0; }
+:root[data-ui="altitude"] .sg-n { background: var(--sky); color: var(--navy); font-weight: 600; padding: 1px 8px; }
+:root[data-ui="altitude"] .sg-t { background: rgb(7 11 36 / 0.6); padding: 1px 8px; }
+:root[data-ui="altitude"] .sg-hover button { min-height: 28px; padding: 0 12px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg); font: 500 12px/1 var(--font-sans); }
+:root[data-ui="altitude"] .sg-hover button:hover:not(:disabled) { background: color-mix(in srgb, var(--sky) 20%, var(--surface)); border-color: var(--sky); }
+:root[data-ui="altitude"] .sg-fld { gap: 2px; }
+:root[data-ui="altitude"] .sg-fld label { font: 500 10.5px/16px var(--font-mono); letter-spacing: .08em; color: var(--muted); }
+:root[data-ui="altitude"] .sg-fld p { font-size: 14px; line-height: 1.45; }
+:root[data-ui="altitude"] .sg-chip { border: 0; background: var(--surface-2); color: var(--muted); font: 400 12px/1.5 var(--font-sans); padding: 2px 10px; }
+
+/* Shot list: the table in one white card, Research's mono column heads */
+:root[data-ui="altitude"] .sg-listwrap { padding: 20px 24px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+:root[data-ui="altitude"] .sg-table { font-size: 14px; }
+:root[data-ui="altitude"] .sg-table th { font: 500 12px/1.5 var(--font-mono); letter-spacing: .05em; padding-bottom: 12px; }
+:root[data-ui="altitude"] .sg-table td { padding: 12px 10px; }
+:root[data-ui="altitude"] .sg-takes h2 { font: 400 22px/1.25 var(--font-serif); }
+
+/* Buttons: the sky hover Research and Plans use */
+:root[data-ui="altitude"] .sg { --hover-fill: var(--sky); --hover-soft: color-mix(in srgb, var(--sky) 20%, var(--surface)); --hover-tint: color-mix(in srgb, var(--sky) 20%, var(--surface)); }
+:root[data-ui="altitude"] .sg .btn:hover:not(:disabled, [aria-disabled="true"], .is-disabled) {
+  background-color: color-mix(in srgb, var(--sky) 20%, var(--surface)); border-color: var(--sky); color: var(--fg);
+}
+:root[data-ui="altitude"] .sg .btn.btn-primary:hover:not(:disabled, [aria-disabled="true"], .is-disabled) {
+  background-color: var(--sky); border-color: var(--sky); color: var(--navy); box-shadow: none;
+}
+:root[data-ui="altitude"] .sg .btn:focus-visible { outline: 2px solid var(--sky); outline-offset: 3px; }
+@media print {
+  :root[data-ui="altitude"] .shell-main:has(.sg) { background-image: none; }
+  :root[data-ui="altitude"] .sg-listwrap { padding: 0; border: 0; }
+}

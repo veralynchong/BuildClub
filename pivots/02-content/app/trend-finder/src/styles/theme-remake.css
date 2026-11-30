@@ -4,7 +4,7 @@
    same tokens under .rk (landing-remake.css).
    Rules for any new UI: use only these tokens. Blue = the one main action. Violet = icons and the active nav
    item. Mustard = the winner ("Best to copy", breakout) as a solid fill with navy text, never text on white.
-   Status colours always come with a word. Newsreader for headings, Inter for reading, Geist Mono for labels
+   Status colours always come with a word. Fraunces for headings, Manrope for reading (15 Nov 2026, was Newsreader + Inter), Geist Mono for labels
    and counts. Pills for buttons and badges, 12px cards, no shadow unless it floats. Nothing loops. */
 :root[data-ui="altitude"] {
   /* Design-system tokens */
@@ -26,7 +26,7 @@
   --violet-soft: #f2e9ff;
   --mustard: #f2b705;
   --on-mustard: #060a47;
-  --font-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
   --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   --shadow-card: 0 1px 2px rgb(10 12 40 / 0.04), 0 8px 24px rgb(10 12 40 / 0.06);
   --shadow-float: 0 2px 6px rgb(10 12 40 / 0.05), 0 32px 64px rgb(10 12 40 / 0.16);
@@ -63,7 +63,7 @@
   --frame-ratio: 9 / 16;
   --swatch-size: 18px;
   --swatch-ring: rgb(10 12 40 / 0.28);
-  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: var(--font-serif);
   --tracking-tight: -0.02em;
   --radius-xs: 4px;
@@ -175,7 +175,7 @@
 :root[data-ui="altitude"] body,
 :root[data-ui="altitude"] .shell-main { background: var(--bg); }
 
-/* Type: Newsreader headings (regular weight), Inter for reading, Geist Mono for labels and counts */
+/* Type: Fraunces headings (regular weight), Manrope for reading, Geist Mono for labels and counts */
 :root[data-ui="altitude"] h1,
 :root[data-ui="altitude"] h2,
 :root[data-ui="altitude"] h3 { font-family: var(--font-serif); font-weight: 400; letter-spacing: -0.02em; }
@@ -272,7 +272,7 @@
 }
 :root[data-ui="altitude"] .alt-hero-inner { gap: 16px; max-width: 820px; }
 :root[data-ui="altitude"] .alt-hero .alt-eyebrow { color: var(--sky); }
-:root[data-ui="altitude"] .alt-hero h1 { color: var(--on-navy); font-size: clamp(34px, 4.6vw, 56px); line-height: 1.05; text-wrap: balance; }
+:root[data-ui="altitude"] .alt-hero h1 { color: var(--on-navy); font-size: 56px; line-height: 1.05; text-wrap: balance; }
 :root[data-ui="altitude"] .alt-hero h1 em { color: var(--sky); }
 :root[data-ui="altitude"] .alt-hero .alt-lede { color: var(--on-navy-muted); max-width: 520px; }
 :root[data-ui="altitude"] .alt-search { margin-top: 12px; }
@@ -323,7 +323,7 @@
 /* Where to start: hairline cards, each a short list of searches with one sentence of why */
 :root[data-ui="altitude"] .find-start { display: grid; gap: 16px; }
 :root[data-ui="altitude"] .find-start-head { display: grid; gap: 4px; }
-:root[data-ui="altitude"] .find-start-head h2 { font-size: clamp(24px, 2.6vw, 30px); line-height: 1.15; margin: 0; }
+:root[data-ui="altitude"] .find-start-head h2 { font-size: 30px; line-height: 1.15; margin: 0; }
 :root[data-ui="altitude"] .find-start-sub { margin: 0; color: var(--muted); }
 :root[data-ui="altitude"] .find-start-pulse { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; font-size: var(--text-sm); color: var(--muted); }
 :root[data-ui="altitude"] .find-start-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; align-items: start; }

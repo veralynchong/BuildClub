@@ -7,6 +7,7 @@ import { t, tp } from './i18n'
 import { dateLocale } from './dates'
 import type { TrendStage } from './metrics'
 import { parseQuery } from './parseQuery'
+import { videoTitle } from './videoTitle'
 
 // Everything on the two Homes (one client, all clients) is worked out here from data the app already has:
 // the sample formats and videos (or the live daily trend check), each client's ideas and their statuses, and
@@ -25,7 +26,7 @@ export interface PlanName {
 export function planName(idea: SavedIdea, videoById: Map<string, Video>, formatById: Map<string, Format>): PlanName {
   const video = videoById.get(idea.videoId)
   if (!video) return { name: t('home.plan.removedVideo') }
-  if (video.live) return { name: video.hook, copies: video.handle }
+  if (video.live) return { name: videoTitle(video.hook), copies: video.handle }
   const f = formatById.get(video.formatId)
   return { name: f?.name ?? video.hook, copies: t('home.plan.copiesBy', { hook: video.hook, handle: video.handle }) }
 }
@@ -255,6 +256,18 @@ export function approvedMost(
 export function monthLeft(now = new Date()): { days: number; month: string } {
   const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
   return { days: last - now.getDate(), month: now.toLocaleDateString(dateLocale(), { month: 'long' }) }
+}
+
+// How a client's month is going, used by both Homes (one client and All clients).
+export type Pace = 'behind' | 'ontrack' | 'done'
+
+// Behind when fewer videos are approved than the month so far should have produced at an even pace.
+// On day 12 of 30 with a target of 8, 3 should be approved (floor of 8 × 12/30).
+export function paceOf(approved: number, target: number, now = new Date()): Pace {
+  if (target > 0 && approved >= target) return 'done'
+  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  const expected = Math.floor(target * (now.getDate() / last))
+  return approved < expected ? 'behind' : 'ontrack'
 }
 
 export const shortDate = (iso: string) =>

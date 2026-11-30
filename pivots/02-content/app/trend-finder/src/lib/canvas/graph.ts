@@ -3,6 +3,7 @@ import { t, type Key } from '../i18n.ts'
 import type { Kit, Shot } from '../../types.ts'
 import { kitRefs, type GenRef } from './kit.ts'
 import { shotNodeOf, slotInFrame } from './frames.ts'
+import { variantPosition } from './shotLayout.ts'
 import type { Budget, CanvasDoc, CanvasNode, GenModel, Generation, NodeData, NodeKind } from './types.ts'
 
 // Every node reachable by following lines forward; not the node itself.
@@ -216,7 +217,8 @@ function newId(doc: CanvasDoc, kind: NodeKind): string {
 export function addNode(doc: CanvasDoc, kind: NodeKind, at: { x: number; y: number }, shotId?: string, sizes?: Map<string, { w: number; h: number }>): CanvasDoc {
   const shotNode = shotId ? shotNodeOf(doc, shotId) : null
   if (kind === 'footage' && !shotNode) throw new Error('A footage node needs a shot.')
-  const position = shotNode ? slotInFrame(doc, shotNode, sizes) : { x: Math.round(at.x), y: Math.round(at.y) }
+  const measured = sizes && new Map([...sizes].map(([id, s]) => [id, { width: s.w, height: s.h }]))
+  const position = shotNode ? doc.layout === 'shots-horizontal' ? variantPosition(doc, kind, shotId!, measured) : slotInFrame(doc, shotNode, sizes) : { x: Math.round(at.x), y: Math.round(at.y) }
   const node: CanvasNode = { id: newId(doc, kind), type: kind, ...(shotNode ? { shotId } : {}), position, data: startData(kind) }
   return { ...doc, nodes: [...doc.nodes, node] }
 }
@@ -284,8 +286,11 @@ export function priceLabel(m: Pick<GenModel, 'price' | 'durations'>, seconds: nu
 export function genView(node: CanvasNode, models: GenModel[], budget: Budget | null, need: Key | null) {
   const kind: 'image' | 'video' = node.type === 'video' ? 'video' : 'image'
   const options = models.filter((m) => m.kind === kind)
-  const retired = isRetired(models, kind, node.data.model)
-  const model = retired ? undefined : (options.find((m) => m.id === node.data.model) ?? options[0])
+  // A mock image model is hidden from the menu once a real frame model is set; a node saved with one is not "retired", it moves to the first usable image model.
+  const offMenuMock = kind === 'image' && !!node.data.model?.startsWith('mock-') && !options.some((m) => m.id === node.data.model)
+  const fallback = offMenuMock ? options.find((m) => m.available) : undefined
+  const retired = isRetired(models, kind, node.data.model) && !fallback
+  const model = retired ? undefined : (fallback ?? options.find((m) => m.id === node.data.model) ?? options[0])
   const seconds = model?.durations?.includes(node.data.duration ?? -1) ? node.data.duration : model?.durations?.[0]
   const usd = model ? priceOf(model, seconds) : 0
   return { kind, options, retired, model, seconds, usd, left: budgetLeft(budget, kind), canGenerate: !!model && model.available && !retired && need === null }

@@ -1,7 +1,10 @@
 /* App shell: fixed left sidebar, page on the right. Also the login and client settings screens. */
-.shell { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh; }
+/* Fixed UI scale (12 Nov 2026): chrome keeps its px sizes at every window size; below 1280px wide the page scrolls sideways
+   instead of squeezing. Only the centre regions (main column, canvas viewport, editor preview and timeline) take up the slack.
+   1264 = a 1280px window less a 16px classic scrollbar, so a 1280px window with a scrolling page does not also scroll sideways. */
+.shell { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh; min-width: 1264px; }
 .shell-main { min-width: 0; display: flex; flex-direction: column; }
-.main { flex: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: 36px max(16px, 3vw) 72px; }
+.main { flex: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: 36px 40px 72px; }
 
 /* Sidebar */
 .sidebar {
@@ -30,6 +33,11 @@
     border-bottom: 1px solid var(--line);
   }
 }
+/* The canvas view's widen/shrink button for the sidebar. */
+.side-toggle { margin-left: auto; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; padding: 4px 6px; border-radius: var(--radius-sm); }
+.side-toggle:hover { color: var(--fg); background: var(--line); }
+.shell.is-compact .side-brand { flex-direction: column; gap: 6px; padding: 0; }
+.shell.is-compact .side-toggle { margin-left: 0; }
 /* Canvas view: icon-only sidebar; full screen drops the sidebar and the phone bar altogether. */
 .shell.is-compact { grid-template-columns: 44px minmax(0, 1fr); }
 .shell.is-compact .sidebar { padding: 12px 4px; gap: var(--space-md); align-items: center; }
@@ -83,6 +91,8 @@
 .avatar-agency { background: var(--fg); color: var(--bg); }
 .avatar-add { background: var(--surface-2); color: var(--muted); font-size: var(--text-body); }
 .avatar-user { border-radius: 50%; background: var(--surface-2); color: var(--fg); }
+/* The client switcher's logo is round (founder sketch, 15 Nov 2026), in the button and in its menu. */
+.switcher .avatar { border-radius: 50%; }
 
 /* Sidebar links */
 .side-nav { display: grid; gap: var(--space-3xs); }

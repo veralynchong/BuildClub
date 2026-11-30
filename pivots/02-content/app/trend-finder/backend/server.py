@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, Header, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 import assist
 import brand
@@ -59,11 +59,14 @@ import workspaces
 import shotlist
 import storyboard
 import cleaning
+import editor_ai
+import suggest
+import finishing
 import takes
 from analyze import DEFAULT_NEEDS, Jobs, job_id_for
 from compare import CompareJobs, compare_id_for
 from models import (AnalyzeJob, ContentTypes, AnswerRequest, AnswerResult, AnalyzeRequest, AnalyzeStarted, LikeImageRequest, LikeImageResult, LikeJob, LikeRequest, ChannelJob, ChannelRequest, ChannelStarted, Brand, Client, Kit,
-                    CompareJob, CompareRequest, CompareStarted, Library, LoginRequest, Pulse, NeedsRequest, NeedsResult, SavedIdea, SearchResult)
+                    CompareJob, CompareRequest, CompareStarted, Library, LoginRequest, Pulse, NeedsRequest, NeedsResult, Research, SavedIdea, SearchResult)
 
 HERE = Path(__file__).resolve().parent
 CACHE_DIR = HERE / "cache"
@@ -114,6 +117,10 @@ DAILY_CLAUDE_USD = float(os.environ.get("DAILY_CLAUDE_USD", 1.00))
 DAILY_GEN_IMAGE_USD = float(os.environ.get("DAILY_GEN_IMAGE_USD", 0.50))  # canvas image generations
 DAILY_GEN_VIDEO_USD = float(os.environ.get("DAILY_GEN_VIDEO_USD", 1.00))  # canvas video generations
 DAILY_GEN_VOICE_USD = float(os.environ.get("DAILY_GEN_VOICE_USD", 0.30))  # editor voiceover (text to speech)
+# Beta only: a cap on all USD spend across every day. Unset means no total cap.
+BETA_TOTAL_USD = float(os.environ["BETA_TOTAL_USD"]) if os.environ.get("BETA_TOTAL_USD") else None
+BETA_USED_UP = ("The beta budget for this workspace is used up. Saved work still opens; "
+                "new AI analysis is paused. Contact the Remake team to add more.")
 # Channel summaries: Jev labelling in US$; ScrapeCreators (Instagram only) in credits, 1 per 12 reels.
 DAILY_JEV_USD = float(os.environ.get("DAILY_JEV_USD", 0.50))
 DAILY_SCRAPECREATORS_CREDITS = float(os.environ.get("DAILY_SCRAPECREATORS_CREDITS", 20))
@@ -140,6 +147,8 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "").strip()
 async def lifespan(_app):
     generations.recover(db, gen_jobs)
     renders.recover(db)  # a cut that was running when the server stopped will never finish
+    if takes.JOBS is not None:
+        takes.JOBS.resume()  # analyse takes that were queued at shutdown or never analysed
     editing.prewarm_bundle()  # builds the Remotion bundle in a background thread; never blocks startup
     yield
     editing.kill_active()  # no render outlives the server
@@ -175,7 +184,7 @@ def needs_session(path: str) -> bool:
         return True
     if path != "/api" and not path.startswith("/api/"):
         return False
-    return path not in PUBLIC_API and not path.startswith(PUBLIC_API_PREFIX)
+    return path not in PUBLIC_API and not path.startswith(PUBLIC_API_PREFIX + getattr(app.state, 'guided_editor_prefixes', ()))
 
 
 @app.middleware("http")
@@ -254,6 +263,8 @@ def trim(item: dict) -> dict:
         "music": f"{music.get('musicName') or ''} · {music.get('musicAuthor') or ''}".strip() if music else "",
         "musicOriginal": bool(music and music.get("musicOriginal")),
         "hashtags": [h["name"] for h in item.get("hashtags") or [] if h and h.get("name")],
+        # A photo post, not a video; the results screen can filter on it.
+        "slideshow": bool(item.get("isSlideshow")),
         # Daphne's rule: views ÷ followers. A small account with huge views means the idea is good.
         "ratio": round(plays / max(followers, 1), 2),
     }
@@ -761,7 +772,12 @@ def migrate_medians(conn: sqlite3.Connection) -> None:
     have = {row[1] for row in conn.execute("PRAGMA table_info(medians)")}
     for column, kind in (("n", "INTEGER"), ("base_from", "TEXT"), ("base_to", "TEXT")):
         if column not in have:
-            conn.execute(f"ALTER TABLE medians ADD COLUMN {column} {kind}")
+            try:
+                conn.execute(f"ALTER TABLE medians ADD COLUMN {column} {kind}")
+            except sqlite3.OperationalError as error:
+                if (str(error) != f"duplicate column name: {column}"
+                        or column not in {row[1] for row in conn.execute("PRAGMA table_info(medians)")}):
+                    raise
 
 
 def db() -> sqlite3.Connection:
@@ -769,7 +785,7 @@ def db() -> sqlite3.Connection:
     conn.execute("CREATE TABLE IF NOT EXISTS store (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS medians (author TEXT PRIMARY KEY, median REAL, fetched_at REAL NOT NULL)")
     migrate_medians(conn)
-    for statement in workspaces.SCHEMA + auth.SCHEMA + publishing.SCHEMA + takes.SCHEMA + canvas.SCHEMA + editing.SCHEMA + generations.SCHEMA + renders.SCHEMA + recheck.SCHEMA:
+    for statement in workspaces.SCHEMA + auth.SCHEMA + publishing.SCHEMA + takes.SCHEMA + canvas.SCHEMA + editing.SCHEMA + generations.SCHEMA + renders.SCHEMA + recheck.SCHEMA + editor_ai.SCHEMA:
         conn.execute(statement)
     auth.migrate(conn)
     publishing.migrate(conn)
@@ -850,6 +866,37 @@ def get_library():
 def put_library(library: Library):
     save("library", library)
     return library
+
+
+# The Research tab's rows and slots, kept here so they survive a new browser or computer and every teammate sees
+# the same sheet. Like the ideas list it carries a revision: a PUT with an older If-Match gets 409 and the
+# current copy, so one tab can't silently overwrite another's rows.
+RESEARCH_REV_KEY = "research:rev"
+research_lock = threading.Lock()
+
+
+def research_rev() -> int:
+    return int(load(RESEARCH_REV_KEY) or 0)
+
+
+@app.get("/api/research", response_model=Optional[Research])
+def get_research(response: Response):
+    response.headers["ETag"] = etag(research_rev())
+    return load("research")
+
+
+@app.put("/api/research", response_model=Research)
+def put_research(research: Research, response: Response, if_match: Optional[str] = Header(None)):
+    with research_lock:
+        rev = research_rev()
+        if if_match is not None and if_match.strip().removeprefix("W/").strip('"') != str(rev):
+            return JSONResponse({"error": "The research sheet changed somewhere else.", "research": load("research")},
+                                status_code=409, headers={"ETag": etag(rev)})
+        save("research", research)
+        with db() as conn:
+            conn.execute("INSERT OR REPLACE INTO store (key, value) VALUES (?, ?)", (RESEARCH_REV_KEY, json.dumps(rev + 1)))
+        response.headers["ETag"] = etag(rev + 1)
+    return research
 
 
 # Each client's last "Trending now" check, keyed by client id.
@@ -952,12 +999,16 @@ def gen_budget(kind: str, usd: float, conn=None):
     if conn is None:
         if spend(wallet, usd, cap):
             return None
+        if total_cap_hit():
+            return error(429, BETA_USED_UP)
         left = remaining(wallet, cap)
     else:  # workspace confirm owns budget_lock and BEGIN IMMEDIATE on this connection
         key = f'spend:{today()}'
         row = conn.execute('SELECT value FROM store WHERE key=?', (key,)).fetchone()
         spent = json.loads(row[0]) if row else {}
         total = round(spent.get(wallet, 0) + usd, 4)
+        if total_over_cap(wallet, usd, conn):
+            return error(429, BETA_USED_UP)
         if total <= cap:
             conn.execute('INSERT OR REPLACE INTO store (key,value) VALUES (?,?)',
                          (key, json.dumps({**spent, wallet: total})))
@@ -982,6 +1033,9 @@ app.include_router(gen_router)
 app.include_router(canvas.make_router(db, load))
 app.include_router(workspaces.make_router(db, load))
 app.include_router(editing.make_router(db, load, lambda: MEDIA_DIR, gen_router))
+app.include_router(editor_ai.make_router(db, load, storyboard_budget))
+app.include_router(suggest.make_router(db, load, lambda: MEDIA_DIR))
+app.include_router(finishing.make_router(db, load, lambda: MEDIA_DIR))
 app.include_router(brand.make_router(load, save, lambda: MEDIA_DIR))
 app.include_router(kit.make_router(load, save, lambda: MEDIA_DIR))
 app.include_router(cut_review.make_router(db, load, lambda: MEDIA_DIR))
@@ -993,13 +1047,34 @@ def today() -> str:
     return time.strftime("%Y-%m-%d")  # this machine's local day
 
 
+blocked_by = threading.local()  # whether this thread's last refused spend() hit the beta total
+
+
+def total_spent_usd(conn=None) -> float:
+    """Every USD wallet over every day. scrapecreators counts credits, not dollars, so it is left out."""
+    with contextlib.nullcontext(conn) if conn else contextlib.closing(db()) as c:
+        rows = c.execute("SELECT value FROM store WHERE key LIKE 'spend:%'").fetchall()
+    return round(sum(v for (raw,) in rows for w, v in json.loads(raw).items() if w != "scrapecreators"), 4)
+
+
+def total_over_cap(wallet: str, usd: float, conn=None) -> bool:
+    limit = globals()["BETA_TOTAL_USD"]  # looked up at call time, so a test can change it
+    return limit is not None and wallet != "scrapecreators" and total_spent_usd(conn) + usd > limit
+
+
+def total_cap_hit() -> bool:
+    """True when the last spend() this thread made was refused by the beta total, not the daily cap."""
+    return getattr(blocked_by, "total", False)
+
+
 def spend(wallet: str, usd: float, cap: float) -> bool:
     """Count a paid call against today's cap. Returns False, counting nothing, if it would go over."""
     key = f"spend:{today()}"
     with budget_lock:
         spent = load(key) or {}
         total = round(spent.get(wallet, 0) + usd, 4)  # 4 places: a Jev label costs less than a cent
-        if total > cap:
+        blocked_by.total = total_over_cap(wallet, usd)
+        if total > cap or blocked_by.total:
             return False
         with db() as conn:
             conn.execute("INSERT OR REPLACE INTO store (key, value) VALUES (?, ?)",
@@ -1038,6 +1113,8 @@ def saved_searches(limit: int = 3) -> list[str]:
 
 
 def over_budget(name: str, cap: float, env: str, unit: str = "US$") -> JSONResponse:
+    if total_cap_hit():
+        return error(429, BETA_USED_UP)
     print(f"[budget] {name} budget used up; to allow more, raise {env} in .env and restart the API.", flush=True)
     if cap <= 0:
         saved = saved_searches() if name == "Apify" else []
@@ -1248,6 +1325,51 @@ def get_channel_thumb(job_id: str, name: str):
     return FileResponse(path, media_type="image/jpeg")
 
 
+# A frame of a plan's reference video at a given second, for the storyboard's empty shots. The video is fetched
+# once with yt-dlp (local and free, like analyze.py) and kept in cache/refs/; each frame is kept beside it. The
+# URL comes from the saved library, never from the request, so this can only fetch a video someone saved.
+REF_DIR = CACHE_DIR / "refs"
+_ref_locks: dict[str, threading.Lock] = {}
+_ref_locks_guard = threading.Lock()
+
+
+def reference_url(idea_id: str) -> Optional[str]:
+    idea = next((i for i in load("ideas") or [] if i.get("id") == idea_id), None)
+    if not idea:
+        return None
+    video = next((v for v in (load("library") or {}).get("videos", []) if v.get("id") == idea.get("videoId")), None)
+    url = (video or {}).get("url") or ""
+    return url if re.match(r"https://(www\.)?(tiktok|instagram|youtube)\.com/", url) else None
+
+
+@app.get("/api/ideas/{idea_id}/reference-frame")
+def get_reference_frame(idea_id: str, t: float = 0.5):
+    url = reference_url(idea_id)
+    if not url:
+        return error(404, "This plan has no reference video to take a frame from.")
+    key = hashlib.sha1(url.encode()).hexdigest()[:16]
+    work = REF_DIR / key
+    t = round(min(max(t, 0.0), 600.0) * 2) / 2  # half seconds, so nearby shots share a file
+    frame = work / f"t{t:.1f}.jpg"
+    if frame.exists():
+        return FileResponse(frame, media_type="image/jpeg")
+    with _ref_locks_guard:
+        lock = _ref_locks.setdefault(key, threading.Lock())
+    with lock:
+        if not frame.exists():
+            work.mkdir(parents=True, exist_ok=True)
+            video = next((p for p in work.glob("video.*") if p.suffix != ".part"), None)
+            try:
+                video = video or analyze.download(url, work)
+            except RuntimeError:
+                return error(502, "Could not fetch the reference video.")
+            r = analyze.run(["ffmpeg", "-y", "-v", "error", "-ss", str(t), "-i", str(video),
+                             "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "4", str(frame)])
+            if r.returncode != 0 or not frame.exists():
+                return error(404, "No frame at that time.")
+    return FileResponse(frame, media_type="image/jpeg")
+
+
 @app.get("/api/cover/{name}")
 def get_cover(name: str):
     path = covers.find([PINNED_COVERS_DIR, COVERS_DIR], name)
@@ -1256,17 +1378,29 @@ def get_cover(name: str):
     return FileResponse(path, media_type=covers.media_type(path))
 
 
+# Optional prepared editors use separate databases/media and never expose native account data.
+_guided_paths = [os.environ.get(name, '') for name in
+                 ('GUIDED_DEMO_FRESH_ASSETS', 'GUIDED_DEMO_FULL_ASSETS', 'GUIDED_DEMO_STATE')]
+if any(_guided_paths):
+    if not all(_guided_paths):
+        raise RuntimeError('All three guided editor paths must be configured together.')
+    from guided_demo import attach_editors
+    attach_editors(app, fresh_assets=_guided_paths[0], full_assets=_guided_paths[1], state_root=_guided_paths[2])
+
+
 # Last route, so it never shadows the API: built files by path, and the app for anything else.
 @app.get("/{path:path}", include_in_schema=False)
 def front_end(path: str):
     if path.startswith("api/"):
         return error(404, "No such API route. See /docs.")
     target = (DIST_DIR / path).resolve()
-    if path and target.is_file() and target.is_relative_to(DIST_DIR.resolve()):
+    if path and target.is_file() and target.is_relative_to(DIST_DIR.resolve()) and target != (DIST_DIR / "index.html").resolve():
         return FileResponse(target)
     index = DIST_DIR / "index.html"
     if not index.exists():
         return error(404, "The app isn't built yet. Run npm run build in trend-finder/.")
+    if getattr(app.state, 'guided_editor_prefixes', ()):
+        return HTMLResponse(index.read_text().replace('<head>', '<head><meta name="guided-editor-full" content="1">', 1))
     return FileResponse(index)
 
 

@@ -37,6 +37,8 @@ class SearchVideo(BaseModel):
     music: str
     musicOriginal: bool
     hashtags: list[str]
+    # TikTok photo post (Apify's isSlideshow). Missing on older saved searches and other platforms.
+    slideshow: Optional[bool] = None
     # Views ÷ followers, the TikTok sort order (Daphne's rule). Null when followers is.
     ratio: Optional[float] = None
     # The account's usual views (median of its latest videos) and views ÷ that.
@@ -111,6 +113,33 @@ class Client(BaseModel):
 Framing = Literal["wide", "medium", "close_up", "extreme_close_up", "overhead", "pov"]
 Angle = Literal["eye_level", "high", "low", "top_down"]
 Movement = Literal["static", "pan", "tilt", "push_in", "handheld", "tracking"]
+Lens = Literal["16mm", "24mm", "35mm", "50mm", "85mm", "100mm"]
+Gear = Literal["tripod", "gimbal", "handheld", "slider"]
+
+
+class Footage(BaseModel):
+    key: str
+    kind: Literal["image", "video"]
+    name: str
+    src: Optional[str] = None
+    deviceOnly: Optional[bool] = None
+
+
+class BoardPos(BaseModel):
+    x: float = Field(allow_inf_nan=False)
+    y: float = Field(allow_inf_nan=False)
+
+
+class ScriptLine(BaseModel):
+    say: str
+    onScreen: str
+
+
+class PlanScript(BaseModel):
+    lines: list[ScriptLine]
+    basedOn: str
+    edited: Optional[bool] = None
+    writtenAt: int
 
 
 class Shot(BaseModel):
@@ -124,6 +153,8 @@ class Shot(BaseModel):
     framing: Optional[Framing] = None
     angle: Optional[Angle] = None
     movement: Optional[Movement] = None
+    lens: Optional[Lens] = None
+    gear: Optional[Gear] = None
     tip: Optional[str] = Field(default=None, max_length=300)
     # Per-shot script and storyboard (all optional, so plans saved before they existed still load).
     # line: what is said; options: up to 3 other lines; edited: the user changed the line, so a
@@ -135,6 +166,8 @@ class Shot(BaseModel):
     edited: Optional[bool] = None
     frameImage: Optional[str] = Field(default=None, max_length=500, pattern=r"^(/|https?://)")
     palette: Optional[list[Hex]] = Field(default=None, max_length=8)
+    # Planning-board metadata only; device-only files are not server-side takes.
+    footage: Optional[Footage] = None
 
 
 def fill_shot_ids(shots: list[Shot]) -> list[Shot]:
@@ -180,6 +213,8 @@ class SavedIdea(BaseModel):
     dueDate: str
     notes: str
     shots: Optional[list[Shot]] = None
+    boardLayout: Optional[list[BoardPos]] = None
+    script: Optional[PlanScript] = None
     noteToApprover: Optional[str] = None
     sentAt: Optional[int] = None
     rejectReason: Optional[str] = None
@@ -250,6 +285,13 @@ class Pulse(BaseModel):
     fetchedAt: int
     patterns: list[Pattern]
     breakouts: list[Breakout]
+
+
+class Research(BaseModel):
+    """The Research tab: reference rows and the content slots they are filed under (ResearchEntry and
+    ResearchSlot in src/lib/research.ts). The front end owns their shape, so they are stored as given."""
+    entries: list[dict]
+    slots: list[dict]
 
 
 class Library(BaseModel):

@@ -133,9 +133,9 @@ export const viewsPerFollower = (e: Pick<ResearchEntry, 'views' | 'followers'>):
 export const planOf = (e: ResearchEntry, ideas: SavedIdea[]): SavedIdea | undefined =>
   ideas.find((i) => i.clientId === e.clientId && i.videoId === e.videoId)
 
-export function researchStatus(e: ResearchEntry, ideas: SavedIdea[]): ResearchStatus {
+export function researchStatus(e: ResearchEntry, ideas: SavedIdea[], guidePicked?: Set<string>): ResearchStatus {
   const plan = planOf(e, ideas)
-  if (!plan) return 'none'
+  if (!plan) return guidePicked?.has(e.id) ? 'planning' : 'none'
   if (plan.status === 'saved' || plan.status === 'rejected') return 'planning'
   if (plan.status === 'waiting') return 'waiting'
   return stageOf(plan) ?? 'approved'
@@ -228,10 +228,12 @@ export function videoFromLink(input: LinkInput, now = Date.now()): { video: Vide
 }
 
 // A slot's references (only the same client's, so a stray slotId can't pull in another client's row), the
-// picked one (the first with a plan) and its status.
+// picked one and its status. With two plans in one video, the one past Still planning is the slot's pick, so a
+// second pick next to an approved plan never turns the slot back to "planning".
 export function slotSummary(slot: ResearchSlot, entries: ResearchEntry[], ideas: SavedIdea[]): SlotSummary {
   const refs = entries.filter((e) => e.slotId === slot.id && e.clientId === slot.clientId)
-  const picked = refs.find((e) => !!planOf(e, ideas))
+  const planned = refs.filter((e) => !!planOf(e, ideas))
+  const picked = planned.find((e) => !['none', 'planning'].includes(researchStatus(e, ideas))) ?? planned[0]
   return { refs, picked, status: picked ? researchStatus(picked, ideas) : 'none' }
 }
 

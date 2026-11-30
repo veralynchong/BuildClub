@@ -1,5 +1,5 @@
 // Pure timeline maths for the edit project. No remotion import: the Vite app and the unit tests use it too.
-import type { Clip, ClipSource, EditProject, SourceInfo, TextItem, VoiceSeg } from './types.ts'
+import type { Clip, ClipFit, ClipSource, EditProject, SourceInfo, TextItem, VoiceSeg } from './types.ts'
 import type { Shot } from '../../types'
 import type { CanvasDoc, CanvasNode, Generation } from '../canvas/types.ts'
 import type { Take } from '../takes.ts'
@@ -210,6 +210,11 @@ export function setClipAudio(p: EditProject, clipId: string, patch: { volume?: n
   )
 }
 
+export function setClipFit(p: EditProject, clipId: string, fit: ClipFit): EditProject {
+  if (!p.clips.some((c) => c.id === clipId)) return p
+  return withClips(p, p.clips.map((c) => (c.id === clipId ? { ...c, fit } : c)))
+}
+
 // Where a dragged clip lands: before the first clip whose left half holds x (px from the timeline start).
 export function dropIndex(p: EditProject, x: number, pxPerSec: number): number {
   const starts = clipStarts(p)
@@ -282,6 +287,19 @@ export function fillByShotOrder(
     out = next
   }
   return { project: out, skipped }
+}
+
+// Shot numbers as runs for a short note: [1, 3, 4, 7] -> "1, 3–4, 7".
+export function shotRanges(nums: number[]): string {
+  const sorted = [...nums].sort((a, b) => a - b)
+  const runs: string[] = []
+  for (let i = 0; i < sorted.length; ) {
+    let j = i
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++
+    runs.push(j > i ? `${sorted[i]}–${sorted[j]}` : `${sorted[i]}`)
+    i = j + 1
+  }
+  return runs.join(', ')
 }
 
 export type ClipStatus = { state: 'ok' } | { state: 'newer'; source: ClipSource } | { state: 'missing' }

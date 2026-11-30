@@ -6,6 +6,7 @@ import { login } from '../lib/auth'
 import { googleErrorMessage } from '../lib/googleError'
 
 interface Props {
+  onGuidedDemo: () => void
   // `real` is true when the API has accounts: staff then sign in with email and password.
   // Without accounts it stays the demo sign-in, where no password is checked.
   real?: boolean
@@ -18,14 +19,17 @@ interface Props {
 
 // Staff covers the whole agency (team members and the manager who approves); clients get their own account.
 // Clients never see the agency's client list: their login is a separate second step (not built yet).
-export function LoginScreen({ real = false, startAtLogin = false, onSignIn, startOn = 'landing' }: Props) {
+export function LoginScreen({ real = false, startAtLogin = false, onSignIn, startOn = 'landing', onGuidedDemo }: Props) {
   const { role: savedRole, setRole } = useApp()
-  const [mode, setMode] = useState<'landing' | 'login' | 'register' | 'client'>(startAtLogin ? 'login' : startOn)
+  // The email and password form is off for now (15 Nov 2026): without accounts on the API, "Log in" and
+  // "Try the demo" both open the sample agency straight from the landing page, and a sign-out lands back on
+  // it. The form below is kept, and still shows when the API has accounts, since the server then needs a session.
+  const [mode, setMode] = useState<'landing' | 'login' | 'register' | 'client'>(real ? (startAtLogin ? 'login' : startOn) : 'landing')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(() => googleErrorMessage(window.location.search))
   const [busy, setBusy] = useState(false)
-  const [account, setAccount] = useState<'staff' | 'client'>('staff')
+  const [account] = useState<'staff' | 'client'>('staff')
   // There is no role picker on this page: staff log in with the role saved on this device.
   const staffRole = savedRole === 'manager' ? 'manager' : 'member'
 
@@ -52,7 +56,7 @@ export function LoginScreen({ real = false, startAtLogin = false, onSignIn, star
     setRole('member')
     onSignIn()
   }
-  if (mode === 'landing') return <LandingAltitude onLogIn={() => setMode('login')} onDemo={real ? () => setMode('login') : tryDemo} />
+  if (mode === 'landing') return <LandingAltitude onGuidedDemo={onGuidedDemo} onLogIn={real ? () => setMode('login') : tryDemo} onDemo={real ? () => setMode('login') : tryDemo} />
 
   const register = mode === 'register'
   const isClient = account === 'client'
@@ -101,7 +105,7 @@ export function LoginScreen({ real = false, startAtLogin = false, onSignIn, star
             )}
           </h1>
           {/* The demo's "no password" note was taken off (4 Nov 2026); real sign-in still explains itself. */}
-          {real && <p className="rk-auth-lede">Use the email and password your agency set up for you.</p>}
+          {real && <p className="rk-auth-lede">Sign in with the account we sent you.</p>}
         </header>
 
         {mode === 'client' ? (
@@ -115,13 +119,13 @@ export function LoginScreen({ real = false, startAtLogin = false, onSignIn, star
         ) : (
           <form className="rk-auth-card" onSubmit={submit}>
             <label className="rk-field">
-              <span className="rk-field-label">{isClient ? 'Email' : 'Work email'}</span>
+              <span className="rk-field-label">{isClient ? 'Email' : 'Email'}</span>
               <input
                 id="login-email"
                 className="rk-input"
                 type="email"
                 autoComplete="email"
-                placeholder={isClient ? 'you@company.com' : 'you@agency.com'}
+                placeholder={isClient ? 'you@company.com' : 'you@company.com'}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -140,22 +144,6 @@ export function LoginScreen({ real = false, startAtLogin = false, onSignIn, star
                 />
               </label>
             )}
-            <fieldset className="rk-fieldset">
-              <legend className="rk-field-label">Log in as</legend>
-              <div className="rk-choices">
-                <label className="rk-choice">
-                  <input type="radio" name="account" checked={!isClient} onChange={() => setAccount('staff')} />
-                  <strong>Staff</strong>
-                  <span>Find videos, plan them and approve them.</span>
-                </label>
-                {/* Client login is turned off for now (4 Nov 2026): shown, but can't be picked. */}
-                <label className="rk-choice is-disabled">
-                  <input type="radio" name="account" checked={isClient} disabled onChange={() => setAccount('client')} />
-                  <strong>Client</strong>
-                  <span>See your plans and how the month is going. Coming soon.</span>
-                </label>
-              </div>
-            </fieldset>
             {error && (
               <p className="field-error" role="alert">
                 {error}

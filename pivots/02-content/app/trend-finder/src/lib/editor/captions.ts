@@ -2,7 +2,7 @@
 // Remotion bundle and the unit tests all use them.
 import { createTikTokStyleCaptions, type Caption, type TikTokPage, type TikTokToken } from '@remotion/captions'
 import { clipLength, clipStarts, totalLength } from './timeline.ts'
-import type { EditProject, VoiceSeg, Word } from './types.ts'
+import type { EditProject, SpeechCaption, VoiceSeg, Word } from './types.ts'
 
 export const COMBINE_MS = 1200
 // A page also ends once it holds about this many width units (about 7 Chinese characters), where @remotion/captions
@@ -248,16 +248,56 @@ export function voicePages(segs: VoiceSeg[], words: Record<string, Word[]>, tota
     .sort((a, b) => a.startMs - b.startMs)
 }
 
-export type CaptionMode = 'lines' | 'voice'
+const squash = (s: string) => s.trim().split(/\s+/).filter(Boolean).join(' ')
+
+// A line's words at their own times, while its text still reads as those words; null when it does not (it was edited by
+// hand, or made before word timing existed). A word is kept inside the line's time.
+function wordTimed(e: SpeechCaption, limit: number): Caption[] | null {
+  const words = e.words ?? []
+  if (words.length === 0 || squash(e.text) !== squash(words.map((w) => w.text).join(' '))) return null
+  const lo = ms(e.start)
+  const hi = Math.min(limit, ms(e.end))
+  const out: Caption[] = []
+  let last = ''
+  for (const w of words) {
+    const toks = tokens(w.text.trim())
+    if (toks.length === 0) continue
+    const lead = last !== '' && !isCjk(last) && !isCjk(toks[0][0]) && !NO_SPACE_BEFORE.test(toks[0]) ? ' ' : ''
+    toks[0] = lead + toks[0]
+    const a = Math.min(hi, Math.max(lo, ms(w.start)))
+    out.push(...spread(toks, a, Math.max(a, Math.min(hi, ms(w.end)))))
+    last = toks[toks.length - 1].trim().slice(-1)
+  }
+  return out.length > 0 ? out : null
+}
+
+// The caption lines made from speech: each one is a page of its own. Its words show at the times they were said when the
+// line carries them; otherwise they share the line's time by width.
+export function speechCaptions(entries: SpeechCaption[], total: number): Caption[] {
+  const limit = ms(total)
+  const out: Caption[] = []
+  for (const e of entries) {
+    const toks = tokens(e.text.trim())
+    if (toks.length === 0 || ms(e.start) >= limit) continue
+    const caps = wordTimed(e, limit) ?? spread(toks, ms(e.start), Math.min(limit, ms(e.end)))
+    caps[caps.length - 1].pageBreakAfter = true
+    out.push(...caps)
+  }
+  return out.sort((a, b) => a.startMs - b.startMs)
+}
+
+export type CaptionMode = 'lines' | 'voice' | 'speech'
 
 // Any voiceover with word times switches the captions to the voice (spec 11.6); otherwise the shots' lines.
 export function captionMode(p: EditProject, words: Record<string, Word[]>): CaptionMode {
+  if (p.captions.source === 'speech') return 'speech'
   return p.voiceover.some((v) => (words[v.id]?.length ?? 0) > 0) ? 'voice' : 'lines'
 }
 
 // Everything the video shows as captions, in time order. Nothing when captions are off.
 export function projectPages(p: EditProject, lines: Record<string, string>, words: Record<string, Word[]>): TikTokPage[] {
   if (!p.captions.enabled) return []
+  if (captionMode(p, words) === 'speech') return captionPages(speechCaptions(p.captions.speech ?? [], totalLength(p)))
   if (captionMode(p, words) === 'voice') return voicePages(p.voiceover, words, totalLength(p))
   return captionPages(lineCaptions(p, lines))
 }

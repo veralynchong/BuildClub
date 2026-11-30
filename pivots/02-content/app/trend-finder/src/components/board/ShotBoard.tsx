@@ -5,6 +5,8 @@ import {
   ReactFlow,
   ReactFlowProvider,
   applyNodeChanges,
+  getNodesBounds,
+  useNodesInitialized,
   useReactFlow,
   type Edge,
   type NodeChange,
@@ -12,20 +14,17 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { BoardPos, Client, Format, SavedIdea, Shot, Video } from '../../types'
-import { t, tp } from '../../lib/i18n'
+import { t } from '../../lib/i18n'
 import {
   NODE_H,
   NODE_W,
-  addLoose,
   boardEditable,
   boardFromShots,
   boardShots,
   edgeAt,
   edgesOf,
-  footageShot,
   idMaker,
   indexOf,
-  insertAt,
   insertBetween,
   moveNode,
   placeLoose,
@@ -39,7 +38,6 @@ import {
   type Board,
 } from '../../lib/shotBoard'
 import { MAX_PROMPT, insertShot, rewriteShots, type Assisted } from '../../lib/boardAssist'
-import { footageFromFile } from '../../lib/boardMedia'
 import { hookCards, type HookCard } from '../../lib/hooks'
 import { savedScript, scriptOutOfDate } from '../../lib/script'
 import { ShotNode } from './ShotNode'
@@ -73,6 +71,7 @@ const nodeTypes = { shot: ShotNode, hooks: HooksNode, script: ScriptNode }
 const HOOKS_ID = 'plan-hooks'
 const SCRIPT_ID = 'plan-script'
 const edgeTypes = { seq: SeqEdge }
+const MIN_READABLE_ZOOM = 0.6
 
 // React Flow's cards from the board. What React Flow measured and selected is kept from the cards it had.
 function buildNodes(board: Board, prev: ShotFlowNode[], editable: boolean): ShotFlowNode[] {
@@ -132,9 +131,27 @@ function BoardScreen({ idea, format, client, video, live, onSave, onBack, onSend
   const [inserting, setInserting] = useState<{ before: string; after: string } | null>(null)
   const [insertText, setInsertText] = useState('')
   const [insertErr, setInsertErr] = useState('')
-  const [busy, setBusy] = useState<'rewrite' | 'insert' | 'upload' | null>(null)
-  const fileInput = useRef<HTMLInputElement>(null)
-  const { fitView } = useReactFlow()
+  const [busy, setBusy] = useState<'rewrite' | 'insert' | null>(null)
+  const { fitView, getNodes, setViewport } = useReactFlow()
+  // Fit everything, but never smaller than a readable zoom: a long shot list would otherwise open as specks in a thin
+  // row. Below the floor, open at the floor from the top left, so the first shots are readable and the rest pan in.
+  const fitReadable = () => {
+    const nodes = getNodes()
+    if (!nodes.length) return
+    const { width, height } = document.querySelector('.board-canvas')?.getBoundingClientRect() ?? { width: 0, height: 0 }
+    const b = getNodesBounds(nodes)
+    const fit = Math.min(1, (width * 0.8) / b.width, (height * 0.8) / b.height)
+    if (!width || fit >= MIN_READABLE_ZOOM) void fitView({ padding: 0.2, maxZoom: 1 })
+    else void setViewport({ x: 60 - b.x * MIN_READABLE_ZOOM, y: 60 - b.y * MIN_READABLE_ZOOM, zoom: MIN_READABLE_ZOOM })
+  }
+  const nodesReady = useNodesInitialized()
+  const fitted = useRef(false)
+  useEffect(() => {
+    if (!nodesReady || fitted.current) return
+    fitted.current = true
+    fitReadable()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nodesReady])
   // The drawer: Esc closes it from anywhere on the page, and focus moves into it when it opens.
   const toolsClose = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -157,10 +174,8 @@ function BoardScreen({ idea, format, client, video, live, onSave, onBack, onSend
     else if (text !== undefined) setUndo(null)
     if (opts.save !== false && editable) onSave(toPlan(next))
     if (text !== undefined) setMessage({ text, note: opts.note, undo: opts.undoable })
-    if (opts.refit) requestAnimationFrame(() => fitView({ padding: 0.2, maxZoom: 1 }))
+    if (opts.refit) requestAnimationFrame(fitReadable)
   }
-
-  const selectedId = rfNodes.find((n) => n.selected)?.id ?? null
 
   const edges: (SeqFlowEdge | Edge)[] = useMemo(
     () => [
@@ -289,43 +304,6 @@ function BoardScreen({ idea, format, client, video, live, onSave, onBack, onSend
     }
   }
 
-  // Uploads go straight after the selected shot (in order), or sit loose under the board until placed.
-  const onFiles = async (files: FileList | null) => {
-    if (!files?.length) return
-    setBusy('upload')
-    try {
-      let b = boardRef.current
-      let afterId = selectedId && indexOf(b, selectedId) >= 0 ? selectedId : null
-      const skipped: string[] = []
-      let looseCount = 0
-      let placed: { name: string; n: number } | null = null
-      for (const file of Array.from(files)) {
-        const f = await footageFromFile(file)
-        if (!f) {
-          skipped.push(t('board.upload.skipped', { name: file.name }))
-          continue
-        }
-        const shot = footageShot(f, t('board.upload.shotLabel', { name: f.name }))
-        if (afterId) {
-          const id = makeId()
-          b = insertAt(b, indexOf(b, afterId) + 1, shot, makeId, id)
-          afterId = id
-          placed = { name: f.name, n: indexOf(b, id) + 1 }
-        } else {
-          b = addLoose(b, shot, makeId)
-          looseCount += 1
-        }
-      }
-      const text = placed ? t('board.upload.after', placed) : looseCount ? tp('board.upload.added', looseCount) : skipped.join(' ')
-      const note = placed || looseCount ? skipped.join(' ') || undefined : undefined
-      if (b === boardRef.current) setMessage({ text })
-      else commit(b, text, { undoable: true, save: !!placed, note, refit: looseCount > 0 })
-    } finally {
-      setBusy(null)
-      if (fileInput.current) fileInput.current.value = ''
-    }
-  }
-
   const shots = board.order.map((n) => n.shot)
   const insertA = inserting ? indexOf(board, inserting.before) + 1 : 0
 
@@ -372,8 +350,6 @@ function BoardScreen({ idea, format, client, video, live, onSave, onBack, onSend
               nodesDraggable={editable}
               nodesConnectable={false}
               deleteKeyCode={null}
-              fitView
-              fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
               minZoom={0.2}
               maxZoom={1.5}
               proOptions={{ hideAttribution: true }}
@@ -457,23 +433,7 @@ function BoardScreen({ idea, format, client, video, live, onSave, onBack, onSend
               </button>
             </form>
 
-            <div className="board-tool">
-              <label htmlFor="board-upload">{t('board.upload.label')}</label>
-              <span className="small muted" id="board-upload-hint">
-                {t('board.upload.hint')}
-              </span>
-              <input
-                ref={fileInput}
-                id="board-upload"
-                className="board-file"
-                type="file"
-                accept="image/*,video/*"
-                multiple
-                disabled={!editable || busy === 'upload'}
-                aria-describedby="board-upload-hint"
-                onChange={(e) => void onFiles(e.target.files)}
-              />
-            </div>
+            <p className="small muted board-tool">{t('board.upload.moved')}</p>
 
             <button
               type="button"

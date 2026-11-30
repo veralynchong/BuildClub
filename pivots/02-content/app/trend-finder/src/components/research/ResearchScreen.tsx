@@ -15,14 +15,10 @@ import type { PickInfo, SheetKit } from './ResearchSheet'
 import type { NewVideo } from './NewSlotForm'
 import {
   DEFAULT_SORT,
-  downloadCsv,
-  fileSlug,
-  isoDate,
   matches,
   sortRows,
-  toCsv,
 } from './sheet'
-import type { Sort, SortKey } from './sheet'
+import type { Sort } from './sheet'
 import { UNSORTED, groupRows, rowRole } from './slots'
 import type { Group, RowRole } from './slots'
 
@@ -46,6 +42,7 @@ export interface ResearchScreenProps {
   onRemove: (id: string) => void
   // The Status control. 'picked' makes the row's plan (Still planning) without leaving the page; the video's
   // earlier pick steps down to Backup and its plan is deleted. 'none' / 'backup' on a picked row deletes its plan.
+  canPick?: (entry: ResearchEntry) => boolean
   onPick: (id: string, pick: RowPick) => void
   // Whether a picked row's plan has work in it (shots, notes, sent before). Picking another row in the same video
   // asks first only then; an untouched plan is replaced at once. Without it, every switch asks.
@@ -91,27 +88,12 @@ const statusKey: Record<ResearchStatus, Key> = {
 }
 const statusText = (s: ResearchStatus) => t(statusKey[s])
 
-interface Column {
-  key: SortKey
-  label: Key
-}
 const PLATFORM_ORDER = ['tiktok', 'instagram', 'youtube']
 const platformRank = (p: string) => {
   const i = PLATFORM_ORDER.indexOf(p)
   return i === -1 ? PLATFORM_ORDER.length : i
 }
 
-// The sheet's columns: the CSV's columns, and what the Sort dropdown offers.
-const COLUMNS: Column[] = [
-  { key: 'account', label: 'research.col.account' },
-  { key: 'platform', label: 'research.col.platform' },
-  { key: 'followers', label: 'research.col.followers' },
-  { key: 'views', label: 'research.col.views' },
-  { key: 'keywords', label: 'research.col.keywords' },
-  { key: 'hook', label: 'research.col.hook' },
-  { key: 'notes', label: 'research.col.notes' },
-  { key: 'status', label: 'research.col.status' },
-]
 
 const count = (n: number) => (n > 0 ? compact(n) : '—')
 
@@ -136,7 +118,7 @@ const VIEW_KEY = 'remake.research.view'
 function readView(): View {
   try {
     const v = globalThis.localStorage?.getItem(VIEW_KEY)
-    return v === 'cards' || v === 'video' ? v : 'sheet'
+    return v === 'video' ? v : 'sheet'
   } catch {
     return 'sheet'
   }
@@ -211,7 +193,12 @@ export function ResearchScreen(p: ResearchScreenProps) {
 
   // The index: every video, then Unsorted when it has references. While searching, every video stays listed
   // (with its match count); the one shown moves to the first with matches unless chosen during this search.
-  const indexGroups = groups.filter((g) => g.slot || g.total > 0)
+  // Keep three seeded example videos; newly created videos remain available.
+  const indexGroups = groups.filter((g) => {
+    if (g.id === UNSORTED) return false
+    if (g.slot && /^(evergreen|myst)-slot-\d+$/.test(g.slot.id) && g.slot.number > 3) return false
+    return g.slot || g.total > 0
+  })
   let current = indexGroups.find((g) => g.id === selected?.id) ?? indexGroups[0]
   if (filtered && current && current.rows.length === 0 && selected?.q !== filterKey)
     current = indexGroups.find((g) => g.rows.length > 0) ?? current
@@ -276,36 +263,6 @@ export function ResearchScreen(p: ResearchScreenProps) {
     requestAnimationFrame(() => slotBtn.current?.focus())
   }
   const toggleSlotForm = () => (addingSlot ? closeSlotForm() : setAddingSlot(true))
-
-  const exportCsv = () => {
-    const head = [
-      t('research.col.slot'),
-      t('research.col.slotTopic'),
-      ...COLUMNS.map((c) => t(c.label)),
-      t('research.col.link'),
-      t('research.col.logged'),
-    ]
-    // Slots in number order, then Unsorted (no slot number); inside each, the sheet's current sort.
-    const body = groups.flatMap((g) =>
-      g.rows.map((e) => {
-        return [
-          g.slot ? g.slot.number : '',
-          g.slot ? g.slot.topic : '',
-          e.account,
-          platformName[e.platform],
-          e.followers,
-          e.views,
-          e.keywords.join(', '),
-          e.hook,
-          e.notes,
-          statusText(statusOf(e)),
-          e.url ?? '',
-          isoDate(e.loggedAt),
-        ]
-      }),
-    )
-    downloadCsv(`${fileSlug(p.client.name, p.client.id)}-research-${isoDate(Date.now())}.csv`, toCsv([head, ...body]))
-  }
 
   // "11 Nov" from "2026-11-11", in the page's language.
   const shortDate = (iso: string) => {
@@ -374,16 +331,17 @@ export function ResearchScreen(p: ResearchScreenProps) {
   }
   // Status: three buttons (Not picked / Backup / ★ Picked). Picking sends the row to Plans at once (Still planning)
   // and moves it to the top of its video. A plan past Still planning is locked here: it changes on Plans, where the
-  // manager approves. Un-picking deletes the plan and asks first; picking another row in the same video asks only
-  // when the earlier pick's plan has work in it.
+  // manager approves, and it keeps its plan when another row in the same video is picked next to it. Un-picking
+  // deletes the plan and asks first; picking another row asks only when an earlier pick still being planned (the
+  // plan this pick replaces) has work in it.
   const pickInfo = (e: ResearchEntry, group: Group): PickInfo => {
     const s = statusOf(e)
     const value: RowPick = s !== 'none' ? 'picked' : e.backup ? 'backup' : 'none'
-    const locked = s !== 'none' && s !== 'planning'
-    const other = group.summary?.picked && group.summary.picked.id !== e.id ? group.summary.picked : undefined
-    const otherLocked = !!other && group.summary!.status !== 'planning'
+    const referenceOnly = p.canPick?.(e) === false
+    const locked = referenceOnly || s !== 'none' && s !== 'planning'
+    const other = group.summary?.refs.find((r) => r.id !== e.id && statusOf(r) === 'planning')
     const choose = (to: RowPick) => {
-      if (to === value) return
+      if (referenceOnly || to === value) return
       if (value === 'picked') return setAsking({ id: e.id, to, text: t('research.pick.askUnpick', { account: e.account }) })
       if (to === 'picked' && other && (p.planHasWork?.(other) ?? true))
         return setAsking({ id: e.id, to, text: t('research.pick.askSwitch', { account: other.account }) })
@@ -391,7 +349,7 @@ export function ResearchScreen(p: ResearchScreenProps) {
       if (sent?.id === e.id) setSent(null)
       p.onPick(e.id, to)
     }
-    return { status: s, isPicked: value === 'picked', locked, otherLocked, choose }
+    return { referenceOnly, status: s, isPicked: value === 'picked', locked, choose }
   }
   // "This deletes the plan for …": Continue / Cancel, under the pick control.
   const askBox = (e: ResearchEntry) => {
@@ -419,21 +377,21 @@ export function ResearchScreen(p: ResearchScreenProps) {
     )
   }
   const pickControl = (e: ResearchEntry, group: Group) => {
-    const { status: s, isPicked, locked, otherLocked, choose } = pickInfo(e, group)
+    const { status: s, isPicked, locked, referenceOnly, choose } = pickInfo(e, group)
     // One button (founder, 4 Nov 2026): "Pick this", or "★ Picked" to take the pick back.
     return (
       <span className="rs-pick-wrap">
         <button
           type="button"
-          className={`btn btn-sm rs-pick-btn${isPicked ? ' is-picked' : ''}`}
+          className={`btn btn-primary btn-sm rs-pick-btn${isPicked ? ' is-picked' : ''}`}
           aria-pressed={isPicked}
           aria-label={t(isPicked ? 'research.pick.unpickAria' : 'research.pick.pickAria', { account: e.account })}
-          disabled={locked || (!isPicked && otherLocked)}
+          disabled={locked}
           onClick={() => choose(isPicked ? 'none' : 'picked')}
         >
           {t(isPicked ? 'research.pick.picked' : 'research.pick.pickThis')}
         </button>
-        {locked && <span className="rs-locked small muted">{t('research.pick.locked', { status: statusText(s) })}</span>}
+        {locked && !referenceOnly && <span className="rs-locked small muted">{t('research.pick.locked', { status: statusText(s) })}</span>}
         {askBox(e)}
       </span>
     )
@@ -643,7 +601,7 @@ export function ResearchScreen(p: ResearchScreenProps) {
   const sheetGroups = indexGroups.filter((g) => !filtered || g.rows.length > 0)
   const isOpen = (groupId: string) => {
     if (filtered) return (searchOpen.q === filterKey ? searchOpen.map[groupId] : undefined) ?? true
-    // Every video starts closed (founder, 4 Nov 2026); while searching, videos with matches open.
+    // Projects start closed; the viewer opens the references they want to inspect.
     return sheetOpen[groupId] ?? false
   }
   const toggleOpen = (groupId: string) => {
@@ -668,6 +626,40 @@ export function ResearchScreen(p: ResearchScreenProps) {
 
   return (
     <section className={`client research${view !== 'cards' ? ' is-sheet' : ''}`}>
+      <header className="rs-hero">
+        <div className="rs-page-title">
+          <h1>{t('research.title')}</h1>
+        </div>
+        {!noEntries && (
+          <div className="rs-toolbar" role="search">
+            <label className="field rs-search">
+              <span className="field-label">{t('research.search.label')}</span>
+              <span className="rs-search-box">
+                {searchIcon}
+                <input
+                  id={`${id}-search`}
+                  type="search"
+                  placeholder={t('research.search.placeholder')}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </span>
+            </label>
+          </div>
+        )}
+        <div className="rs-actions-centred">
+        <div className="rs-head-actions">
+          <button
+            ref={slotBtn}
+            type="button"
+            className="btn btn-ghost"
+            aria-expanded={addingSlot}
+            aria-controls={addingSlot ? `${id}-slot` : undefined}
+            onClick={toggleSlotForm}
+          >
+            <span aria-hidden="true">+</span> {t('research.newSlot')}
+          </button>
+        </div>
       {/* Sheet or Video (founder, 4 Nov 2026): the same videos as table rows or as a shelf of covers. */}
       {/* Always shown, so it's easy to find (founder, 4 Nov 2026); from Cards it jumps to that layout. */}
       {!empty && (
@@ -690,51 +682,6 @@ export function ResearchScreen(p: ResearchScreenProps) {
           </button>
         </div>
       )}
-      <header className="rs-hero">
-        <h1>{t('research.title')}</h1>
-        {!noEntries && (
-          <div className="rs-toolbar" role="search">
-            <label className="field rs-search">
-              <span className="field-label">{t('research.search.label')}</span>
-              <span className="rs-search-box">
-                {searchIcon}
-                <input
-                  id={`${id}-search`}
-                  type="search"
-                  placeholder={t('research.search.placeholder')}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </span>
-            </label>
-          </div>
-        )}
-        <div className="rs-head-actions">
-          <button
-            ref={slotBtn}
-            type="button"
-            className="btn btn-ghost"
-            aria-expanded={addingSlot}
-            aria-controls={addingSlot ? `${id}-slot` : undefined}
-            onClick={toggleSlotForm}
-          >
-            <span aria-hidden="true">+</span> {t('research.newSlot')}
-          </button>
-          <button
-            ref={addBtn}
-            type="button"
-            className="btn btn-primary"
-            aria-expanded={!!adding && !adding.slotId}
-            aria-controls={adding && !adding.slotId ? `${id}-add` : undefined}
-            onClick={() => (adding && !adding.slotId ? closeAdd() : setAdding({}))}
-          >
-            {t('research.add')}
-          </button>
-          {!noEntries && (
-            <button type="button" className="btn btn-ghost" onClick={exportCsv} disabled={!rows.length}>
-              {t('research.export')}
-            </button>
-          )}
         </div>
       </header>
 
@@ -931,29 +878,7 @@ export function ResearchScreen(p: ResearchScreenProps) {
         </div>
       )}
 
-      {!empty && (
-        <div className="rs-viewswitch-wrap">
-          <div className="rs-viewswitch" role="group" aria-label={t('research.view.aria')}>
-            <span className="rs-viewswitch-k" aria-hidden="true">
-              {t('research.view.label')}
-            </span>
-            <button type="button" aria-pressed={view === 'cards'} onClick={() => setView('cards')}>
-              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <rect x="3" y="3" width="7" height="18" rx="2" />
-                <rect x="14" y="3" width="7" height="8" rx="2" />
-                <rect x="14" y="14" width="7" height="7" rx="2" />
-              </svg>
-              {t('research.view.cards')}
-            </button>
-            <button type="button" aria-pressed={view !== 'cards'} onClick={() => view === 'cards' && setView('sheet')}>
-              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <path d="M3 5h18M3 12h18M3 19h18" />
-              </svg>
-              {t('research.view.sheet')}
-            </button>
-          </div>
-        </div>
-      )}
+
     </section>
   )
 }
