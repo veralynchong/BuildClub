@@ -109,7 +109,7 @@ import { ClientHome } from './components/ClientHome'
 import { ResearchScreen } from './components/research/ResearchScreen'
 import type { RowPick } from './components/research/ResearchScreen'
 import { SaveToVideo } from './components/research/SaveToVideo'
-import { entryFromVideo, newSlot, planDueDate, planHasWork, planOf, researchId, researchStatus, slotSummary, videoFromLink, withPlanRows } from './lib/research'
+import { entryFromVideo, newSlot, planDueDate, planHasWork, planOf, researchId, researchStatus, slotSummary, videoFromLink, withPlanRows, withTypedTitle } from './lib/research'
 import type { LinkInput, ResearchEntry } from './lib/research'
 
 // The platforms Find ideas can search, offered by Research's "Add from link".
@@ -1364,12 +1364,27 @@ export default function App() {
   const planRow = (rowId: string, open = true) => {
     const row = research.find((e) => e.id === rowId)
     if (!row) return
-    const due = planDueDate(
-      researchSlots.find((s) => s.id === row.slotId && s.clientId === row.clientId),
-      inTwoWeeks(),
-    )
-    if (videoById.has(row.videoId) || hasPlan(row.videoId)) return planNow(row.videoId, undefined, open, due)
-    const { video, format } = videoFromLink(rowLink(row))
+    const slot = researchSlots.find((s) => s.id === row.slotId && s.clientId === row.clientId)
+    const due = planDueDate(slot, inTwoWeeks())
+    // The title typed for the video (the row's hook, else its slot's topic, else a caption) goes onto a link
+    // video that still carries its URL.
+    const typed = row.hook || slot?.topic || row.title || ''
+    if (videoById.has(row.videoId) || hasPlan(row.videoId)) {
+      setLiveStore((prev) => {
+        const v = prev.videos.find((x) => x.id === row.videoId)
+        const f = v && prev.formats.find((x) => x.id === v.formatId)
+        if (!v || !f) return prev
+        const titled = withTypedTitle(v, f, typed)
+        if (titled.video === v) return prev
+        return {
+          videos: prev.videos.map((x) => (x === v ? titled.video : x)),
+          formats: prev.formats.map((x) => (x === f ? titled.format : x)),
+        }
+      })
+      return planNow(row.videoId, undefined, open, due)
+    }
+    const made = videoFromLink(rowLink(row))
+    const { video, format } = withTypedTitle(made.video, made.format, typed)
     const restored = { ...video, id: row.videoId }
     setLiveStore((prev) => ({
       videos: [restored, ...prev.videos.filter((x) => x.id !== restored.id)],

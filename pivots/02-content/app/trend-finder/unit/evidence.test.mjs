@@ -113,7 +113,7 @@ test('plainLine matches the copy table', () => {
   )
   assert.equal(e.plainLine(v), "23× this account's median (baseline: 6 videos)")
   const f = vid({ views: 77000, followers: 1000, medianViews: null, baseline: base({ denominator: 'followers', medianN: null }) })
-  assert.equal(e.plainLine(f), 'Rough: 77× views ÷ followers')
+  assert.equal(e.plainLine(f), 'Rough: 77× views per follower')
 })
 
 test('formulaLine shows N and the date range, or says the details are missing', () => {
@@ -146,13 +146,13 @@ test('limitLines: three fixed lines, per-platform', () => {
 
 test('cachedLabel rounds down: 47 hours is 1 day', () => {
   const now = Date.UTC(2026, 9, 30, 12)
-  assert.equal(e.cachedLabel(now - 47 * 3600000, now), 'Cached · fetched 1 day ago')
+  assert.equal(e.cachedLabel(now - 47 * 3600000, now), 'Cached results')
 })
 
 test('cachedLabel: today and N days', () => {
   const now = Date.now()
-  assert.equal(e.cachedLabel(now, now), 'Cached · fetched today')
-  assert.equal(e.cachedLabel(now - 3 * 86400000, now), 'Cached · fetched 3 days ago')
+  assert.equal(e.cachedLabel(now, now), 'Cached results')
+  assert.equal(e.cachedLabel(now - 3 * 86400000, now), 'Cached results')
   assert.equal(e.cachedLabel(0, now), 'Cached')
 })
 

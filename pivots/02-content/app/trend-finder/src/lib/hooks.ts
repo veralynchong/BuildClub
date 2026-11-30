@@ -3,6 +3,7 @@ import type { Key } from './i18n.ts'
 import { inLang, t } from './i18n.ts'
 import { classifyHookEmotion, hookEmotion as hookEmotionOf } from './hookEmotion.ts'
 import type { HookEmotion } from './hookEmotion.ts'
+import { isUrlOnly } from './videoTitle.ts'
 import { editLine, fillShotIds } from './storyboard.ts'
 import type { WrittenShot } from './storyboard.ts'
 
@@ -62,9 +63,10 @@ export function subjectOf(format: Pick<Format, 'short' | 'name'>, video: Pick<Vi
     const x = s.split(/[,:(（，：|]/)[0].replace(/["“”]/g, '').trim()
     return /^[A-Z][a-z]/.test(x) && !/^TikTok\b/.test(x) ? x[0].toLowerCase() + x.slice(1) : x
   }
-  const short = clean(format.short)
+  // A link-added video's format is named after its pasted URL until it is given a title: not a subject.
+  const short = isUrlOnly(format.short) ? '' : clean(format.short)
   if (short && !same(short, clean(video.hook)) && Array.from(short).length <= 32) return firstPart(short)
-  const name = firstPart(clean(format.name))
+  const name = isUrlOnly(format.name) ? '' : firstPart(clean(format.name))
   if (name && Array.from(name).length <= 40) return name
   return t('plan.hooks.subjectFallback')
 }

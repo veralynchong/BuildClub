@@ -1,6 +1,7 @@
 import type { Format, Platform, SavedIdea, Video } from '../types'
 import { stageOf } from './stage.ts'
 import { t } from './i18n.ts'
+import { isUrlOnly } from './videoTitle.ts'
 
 // The Research tab: one client's log of reference videos (what's out there), like the agency's Excel sheet.
 // A row becomes a plan with "Plan it"; the plan then lives on the Plans board (what we're making).
@@ -303,4 +304,12 @@ export function planHasWork(plan: SavedIdea, defaultNotes = ''): boolean {
 // target never reads "2 of 1". With no target set it keeps today's wording.
 export function progressLabel(approved: number, target: number): string {
   return target > 0 && approved >= target ? t('plan.board.targetReached', { target }) : t('plan.board.ofTarget', { target })
+}
+
+// A title typed in the Research sheet for a link-added video, carried onto its video and format so the plan
+// header, the Plans card and the suggested openings never show the pasted URL. Only a URL-only hook is replaced.
+export function withTypedTitle(video: Video, format: Format, typed: string): { video: Video; format: Format } {
+  const title = typed.trim()
+  if (!title || isUrlOnly(title) || !isUrlOnly(video.hook)) return { video, format }
+  return { video: { ...video, hook: title }, format: { ...format, name: title, short: title } }
 }
