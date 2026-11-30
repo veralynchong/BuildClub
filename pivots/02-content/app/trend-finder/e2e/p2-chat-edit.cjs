@@ -11,7 +11,7 @@ if (!fx || !shots) throw new Error('usage: node e2e/p2-chat-edit.cjs <fixtures d
 fs.mkdirSync(shots, { recursive: true })
 
 const total = (p) => p.clips.reduce((s, c) => s + (c.out - c.in), 0)
-const ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolated backend's kept state never has takes already
+let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolated backend's kept state never has takes already
 
 ;(async () => {
   const { browser, ctx, page, errs } = await L.open()
@@ -133,6 +133,59 @@ const ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isol
     const st = ex.state.status || (ex.state.render && ex.state.render.status)
     L.ok('export succeeds', st === 'done', `${ex.sec.toFixed(1)} s, status ${st}`)
     await snap('after-export')
+
+    // ---- Scenario 2: a speech take ("um", a 1.5 s pause): first cut, Remove the pauses, Add captions, Revert ----
+    ID = 'p2s-' + Date.now().toString(36)
+    await L.seed(page, { ideaId: ID })
+    const sp = await L.uploadTake(ctx, ID, 0, `${fx}/speech-sdr.mp4`)
+    if (sp.status >= 300) throw new Error('speech upload failed ' + JSON.stringify(sp))
+    for (let i = 0; ; i++) {
+      const s2 = (await L.api(page, `/api/ideas/${ID}/takes/${sp.body.id}/analysis`)).body
+      if (s2 && s2.status === 'done') break
+      if (s2 && s2.status === 'failed') throw new Error('speech analysis failed')
+      if (i > 240) throw new Error('speech analysis timeout')
+      await L.sleep(1000)
+    }
+    await openVideoEdit()
+    await page.getByRole('tab', { name: 'AI chat' }).click()
+    const fc = await ask('Make the first cut')
+    const cut1 = await saved((p) => p.clips.length >= 1)
+    const card = (await L.api(page, `/api/ideas/${ID}/edit/suggest/first-cut`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ paddingFrames: 4 }) })).body
+    const key = (cl) => cl.map((c) => `${c.source.id}:${c.in.toFixed(3)}-${c.out.toFixed(3)}`).join(',')
+    L.ok('speech take: first cut matches the First cut card', cut1.clips.length >= 1 && key(cut1.clips) === key(card.clips), `${cut1.clips.length} clips ${total(cut1).toFixed(2)} s; "${fc.replace(/\n/g, ' / ')}"`)
+    await snap('speech-first-cut')
+
+    // The raw take on the timeline, so there is a pause and an "um" left to remove.
+    const dur = Number(L.sh(`ffprobe -v error -show_entries format=duration -of csv=p=0 '${fx}/speech-sdr.mp4'`))
+    const rawClip = () => L.clip('c1', sp.body.id, 0, Math.floor(dur * 30) / 30, { source: { kind: 'take', id: sp.body.id, shotId: 's1' } })
+    await L.putProject(page, ID, (p) => ({ ...p, clips: [rawClip()] }))
+    await openVideoEdit()
+    await page.getByRole('tab', { name: 'AI chat' }).click()
+    const raw = await saved((p) => p.clips.length === 1)
+    const rp = await ask('Remove the pauses')
+    const noPause = await saved((p) => p.clips.length > 1 || total(p) < total(raw) - 0.2)
+    L.ok('Remove the pauses: length drops / clips change, one undo step', total(noPause) < total(raw) && noPause.clips.length > raw.clips.length && (await page.getByRole('button', { name: 'Revert' }).count()) === 1, `${raw.clips.length} clips ${total(raw).toFixed(2)} s -> ${noPause.clips.length} clips ${total(noPause).toFixed(2)} s; "${rp.replace(/\n/g, ' / ')}"`)
+    await snap('speech-remove-pauses')
+
+    const capsBefore = JSON.stringify(noPause.captions)
+    const cp = await ask('Add captions')
+    const withCaps = await saved((p) => p.captions && p.captions.source === 'speech' && (p.captions.speech || []).length > 0)
+    L.ok('Add captions: speech captions enabled with entries', withCaps.captions.enabled !== false && withCaps.captions.speech.length > 0, `${withCaps.captions.speech.length} entries; "${cp.replace(/\n/g, ' / ')}"`)
+    await snap('speech-add-captions')
+    await page.getByRole('button', { name: 'Revert' }).last().click()
+    const reverted = await saved((p) => JSON.stringify(p.captions) === capsBefore)
+    L.ok('Revert on the captions message restores the previous captions', JSON.stringify(reverted.captions) === capsBefore && reverted.clips.length === noPause.clips.length, '')
+    await snap('speech-captions-reverted')
+
+    // One sentence, two ops: the captions must be made for the new clips.
+    await L.putProject(page, ID, (p) => ({ ...p, clips: [rawClip()], captions: { enabled: true } }))
+    await openVideoEdit()
+    await page.getByRole('tab', { name: 'AI chat' }).click()
+    const both = await ask('Make the first cut and add captions')
+    const done2 = await saved((p) => p.captions && p.captions.source === 'speech' && (p.captions.speech || []).length > 0)
+    const end = Math.max(...done2.captions.speech.map((c) => c.end))
+    L.ok('first cut and captions in one sentence: captions match the new clips', key(done2.clips) === key(card.clips) && end <= total(done2) + 0.1, `${done2.clips.length} clips ${total(done2).toFixed(2)} s, ${done2.captions.speech.length} caption entries ending at ${end.toFixed(2)} s; "${both.replace(/\n/g, ' / ')}"`)
+    await snap('speech-first-cut-and-captions')
 
     L.ok('no page errors', errs.filter((e) => !/favicon|Failed to load resource/.test(e)).length === 0, errs.slice(0, 3).join(' | '))
   } catch (e) {
