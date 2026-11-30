@@ -108,3 +108,18 @@
 :root[data-ui="altitude"] .plans-col-head h2 .plans-count { font-weight: 400; }
 /* Which of the client's videos (1 to 12) the plan is for: a mono label above the title, like "VIDEO 2" on Research. */
 .plans-card-videono { font-family: var(--font-mono); font-size: var(--text-2xs); line-height: 16px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--label); }
+
+/* Plan card text laid out like the Find ideas card (1 Dec 2026): one-line 18px serif title, bold serif numbers with
+   14px blue captions, then a ruled row with the account (left) and the Watch link (right). */
+:root[data-ui="altitude"] .plans-card .board-card-body strong.plans-card-hook.tile-hook {
+  display: block; min-width: 0; padding-right: 32px; white-space: nowrap; /* 32px keeps it clear of the bin */ overflow: hidden; text-overflow: ellipsis;
+  font: 400 var(--text-lg)/1.3 var(--font-serif); letter-spacing: -0.01em;
+}
+:root[data-ui="altitude"] .plans-card .tile-cmp { margin-top: var(--space-base); padding-block: 16px; } /* as Find ideas */
+:root[data-ui="altitude"] .plans-card .tile-cmp :is(.cmp-from, .cmp-to) { color: var(--fg); }
+:root[data-ui="altitude"] .plans-card :is(.tile-meta, .tile-cmp .cmp-cap) { color: var(--label); font-size: var(--text-ms); font-weight: 600; white-space: nowrap; }
+:root[data-ui="altitude"] .plans-card .plans-card-foot { margin-top: 8px; padding-top: 12px; } /* as Find ideas */
+:root[data-ui="altitude"] .plans-card .plans-card-foot .tile-link { cursor: pointer; }
+/* 16px more room at the top and bottom of each plan card (12px → 28px). */
+:root[data-ui="altitude"] .board-card.plans-card { padding-top: 28px; padding-bottom: 28px; }
+:root[data-ui="altitude"] .plans-card .plans-card-discard { top: 24px; }

@@ -23,7 +23,7 @@ import type { Decision } from "../lib/memory";
 import { useApp, useManagerName } from "../lib/appContext";
 import { t } from "../lib/i18n";
 import { createShareLink, revokeClientLinks } from "../lib/share";
-import { needsConfirm, patchFor, stepOf, targetsOf } from "../lib/steps.ts";
+import { patchFor, stepOf } from "../lib/steps.ts";
 import { progressLabel } from "../lib/research.ts";
 import { useProduction } from "../lib/production.ts";
 import { ProgressRing } from "./ProgressRing";
@@ -32,7 +32,6 @@ import { PlanColumn } from "./plans/PlanColumn";
 import {
   COLUMNS,
   columnKeys,
-  columnOf,
   columnTitle,
   planName,
   shotsOf,
@@ -95,7 +94,6 @@ export function ShortlistBoard(p: Props) {
   const canDecide = useApp().role === "manager";
   const manager = useManagerName();
   // The approved plan (and where it is going) waiting for "Continue?" before its approval is taken back.
-  const [confirm, setConfirm] = useState<{ id: string; to: Column } | null>(null);
   // The plan whose bin was clicked: a pop-up asks before it is deleted.
   const [toDelete, setToDelete] = useState<string | null>(null);
   // The review-link pop-up, opened from "Get review link" on a waiting card.
@@ -118,19 +116,11 @@ export function ShortlistBoard(p: Props) {
     const shots = shotsOf(i, formatOf(i));
     const sig = signalsById[i.id] ?? {};
     const step = stepOf(i, shots, sig);
-    const column = columnOf(step, i.status === "waiting");
-    const targets = targetsOf(i, shots, sig, canDecide)
-      .map((st) => COLUMNS.find((c) => stepOfColumn(c) === st))
-      .filter((c): c is Column => !!c);
-    // Cards move freely: a plan with no shots can still be sent (it reads "No shots yet"), and any plan that is
-    // sent or approved can go back to Still planning, unless it has already been posted.
-    if (column === "planning" && i.status !== "approved" && !targets.includes("waiting")) targets.push("waiting");
-    // The manager can approve a plan straight from Still planning.
-    if (column === "planning" && canDecide && i.status !== "approved" && !targets.includes("approved")) targets.push("approved");
-    // A plan with a finished cut would read as Editing after the approval, so the step check above drops it: the
-    // approver can still drag a waiting plan to Approved.
-    if (column === "waiting" && canDecide && i.status === "waiting" && !targets.includes("approved")) targets.push("approved");
-    if (column !== "planning" && !sig.published && step !== "posted") targets.push("planning");
+    // The column follows the plan's approval status, so a move always lands where it was dropped, even for a plan
+    // with a finished or posted video (1 Dec 2026: cards are always draggable, from any column to any other).
+    const column: Column = i.status === "waiting" ? "waiting" : i.status === "approved" ? "approved" : "planning";
+    // Any other column, for every role (1 Dec 2026). Taking an approval back still asks first (move()).
+    const targets = COLUMNS.filter((c) => c !== column);
     return { step, column, targets };
   };
   const infos = new Map(mine.map((i) => [i.id, infoOf(i)]));
@@ -230,19 +220,9 @@ export function ShortlistBoard(p: Props) {
 
   // Every move (mouse, touch, keyboard drag or the Move to menu) comes through here. A move only does what the
   // plan can really do (send, approve, stage); the card then lands in the step its data says.
+  // Moves apply at once, with no confirm step, from any column to any other (1 Dec 2026).
   const move = (idea: SavedIdea, to: Column) => {
-    const step = stepOfColumn(to);
-    if (!infos.get(idea.id)?.targets.includes(to)) {
-      // Say why a drop did nothing, instead of leaving the card where it was without a word.
-      if (to === "approved" && !canDecide) setSaid(t("plan.board.said.onlyApprover"));
-      return;
-    }
-    // Taking an approval back asks first; nothing changes until "Continue".
-    if (to === "planning" ? idea.status === "approved" : !!step && needsConfirm(idea, step)) {
-      setConfirm({ id: idea.id, to });
-      setSaid(t(to === "planning" ? "plan.board.said.confirmPlanning" : "plan.board.said.confirm", { name: nameOf(idea) }));
-      return;
-    }
+    if (!infos.get(idea.id)?.targets.includes(to)) return; // only its own column
     apply(idea, to);
   };
   const apply = (idea: SavedIdea, to: Column) => {
@@ -254,9 +234,8 @@ export function ShortlistBoard(p: Props) {
     }
     const step = stepOfColumn(to);
     if (step === "filming" && idea.status !== "approved") {
-      // Approve (manager only; targets already checked). From Still planning too, so it skips patchFor, which
+      // Approve (any role can drag to Approved). From Still planning too, so it skips patchFor, which
       // only approves waiting plans. Keep the shots it shows now, so a plan approved with none reads "No shots yet".
-      if (!canDecide) return;
       if (!idea.shots) update(new Set([idea.id]), () => ({ shots: shotsOf(idea, formatOf(idea)) }));
       p.onDecide(idea.id, { kind: "approved" });
     } else {
@@ -383,8 +362,6 @@ export function ShortlistBoard(p: Props) {
         </div>
       ) : undefined,
   };
-  const confirmIdea = mine.find((i) => i.id === confirm?.id && i.status === "approved");
-  const confirmTo = confirm?.to ?? "waiting";
   const dragVideo = dragging && p.videoById.get(dragging.videoId);
   const motion = !reducedMotion();
 
@@ -452,26 +429,6 @@ export function ShortlistBoard(p: Props) {
                 setToDelete(null);
               }}
             />
-          )}
-          {confirmIdea && (
-            <div className="plan-bar pb-confirm" role="alertdialog" aria-label={t("plan.board.confirmAria")}>
-              <span className="pb-confirm-text">
-                {t(confirmTo === "planning" ? "plan.board.confirmTextPlanning" : "plan.board.confirmText", { name: nameOf(confirmIdea) })}
-              </span>
-              <button className="btn btn-ghost" onClick={() => setConfirm(null)}>
-                {t("plan.common.cancel")}
-              </button>
-              <button
-                className="btn btn-primary"
-                autoFocus
-                onClick={() => {
-                  setConfirm(null);
-                  apply(confirmIdea, confirmTo);
-                }}
-              >
-                {t("plan.common.continue")}
-              </button>
-            </div>
           )}
           <p className="sr-only" role="status" aria-live="polite">
             {said}

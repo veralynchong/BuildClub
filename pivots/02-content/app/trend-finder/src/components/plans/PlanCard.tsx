@@ -1,12 +1,16 @@
 import { useDraggable } from "@dnd-kit/core";
 import type { Format, SavedIdea, Video } from "../../types";
-import { compareOf, compact } from "../../lib/metrics";
+import { compareOf, compact, platformName } from "../../lib/metrics";
 import { Thumb } from "../Thumb";
 import { useManagerName } from "../../lib/appContext";
 import { lastSentBack } from "../../lib/memory";
 import { t } from "../../lib/i18n";
 import { videoDisplayTitle } from "../../lib/videoTitle";
 import type { Column, DragData } from "./moves";
+
+// Clicks and taps on the card's own controls never start a drag.
+const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+const keep = { onMouseDown: stop, onTouchStart: stop, onKeyDown: stop };
 
 const truncate = (s: string, max = 80) => (s.length > max ? `${s.slice(0, max).trimEnd()}…` : s);
 
@@ -16,7 +20,6 @@ export function PlanCardBody({
   idea,
   video: v,
   cutSentBack,
-  videoNo,
 }: {
   idea: SavedIdea;
   video: Video;
@@ -24,7 +27,7 @@ export function PlanCardBody({
   format?: Format;
   // The approver sent the finished video back and it has not been re-sent yet.
   cutSentBack?: { reason: string };
-  // Which of the client's videos (1 to 12) this plan is for, from Research.
+  // Which of the client's videos this plan is for, from Research. Kept for callers; the "Video 1" tag was removed 1 Dec 2026.
   videoNo?: number;
 }) {
   const manager = useManagerName();
@@ -36,9 +39,9 @@ export function PlanCardBody({
     <>
       <Thumb video={v} />
       <div className="board-card-body">
-        {videoNo !== undefined && <span className="plans-card-videono">{t("plan.card.videoNo", { n: videoNo })}</span>}
-        <strong className="plans-card-hook">{videoDisplayTitle(v)}</strong>
-        <span className="small muted plans-card-handle">{v.handle}</span>
+        {/* Same text order as the Find ideas card (1 Dec 2026): one-line serif title, usual → views, then a ruled
+            row with the account on the left and the Watch link on the right. */}
+        <strong className="plans-card-hook tile-hook" title={videoDisplayTitle(v)}>{videoDisplayTitle(v)}</strong>
         <span className="best-compare tile-cmp">
           <span className="cmp-num cmp-from">{fromNum}</span>
           <span className="cmp-arrow" aria-hidden="true">→</span>
@@ -46,6 +49,14 @@ export function PlanCardBody({
           <span className="cmp-cap">{fromCap}</span>
           <span />
           <span className="cmp-cap">{t("find.tile.cmpViews")}</span>
+        </span>
+        <span className="tile-foot plans-card-foot">
+          <span className="tile-meta plans-card-handle">{v.handle}</span>
+          {v.url && (
+            <a className="tile-link link-btn" href={v.url} target="_blank" rel="noreferrer" {...keep}>
+              {t("find.watchOn", { platform: platformName[v.platform] })} ↗
+            </a>
+          )}
         </span>
         {idea.status === "rejected" && (
           <span className="board-reason small">
@@ -89,9 +100,6 @@ interface Props {
   videoNo?: number;
 }
 
-// Clicks and taps on the card's own controls never start a drag.
-const stop = (e: React.SyntheticEvent) => e.stopPropagation();
-const keep = { onMouseDown: stop, onTouchStart: stop, onKeyDown: stop };
 
 export function PlanCard(p: Props) {
   const data: DragData = { column: p.column, targets: p.targets };
