@@ -2258,7 +2258,7 @@ export default function App() {
               backLabel={backLabel[planFrom]}
               // Beta: the approved plan goes on to the storyboard, not the old node canvas; the cut panel's
               // "Make the video" still opens the editor.
-              onOpenCanvas={(editor) => (editor ? openCanvas(planIdea, planFormat.shotList, true) : openStoryboard(planIdea.id))}
+              onOpenCanvas={(editor) => (editor ? openCanvas(planIdea, planFormat.shotList, true) : openPlanCanvas(planIdea.id))}
               onFindMore={planAnother}
               onPlanAnother={planAnother}
               onGoApprovals={() => setView('shortlist')} // stream B: the board replaces Approvals
