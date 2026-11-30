@@ -66,7 +66,8 @@ export function LoginScreen({ real = false, startAtLogin = false, onSignIn, star
       setMode('client')
       return
     }
-    setRole(staffRole)
+    // A real account is the decision maker (the team site has one); the saved device role only matters for the sample agency.
+    setRole(real ? 'manager' : staffRole)
     if (!real) return onSignIn()
     setError(null)
     setBusy(true)
