@@ -24,10 +24,11 @@
 @keyframes drawer-in { from { transform: translateX(28px); opacity: 0; } }
 @keyframes drawer-out { to { transform: translateX(28px); opacity: 0; } }
 
-.drawer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-xl); padding: 22px 24px 18px; border-bottom: 1px solid var(--line); }
+.drawer-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-xl); padding: 24px; }
 .drawer-head > div { display: grid; gap: var(--space-xs); min-width: 0; }
 .drawer-head h2 { font-size: var(--text-h2); overflow-wrap: anywhere; }
-.drawer-body { flex: 1; overflow-y: auto; padding: 24px; display: grid; gap: var(--space-4xl); align-content: start; }
+/* No top padding: the title bar's 24px bottom padding is the gap above the video, so the title sits centred between the edge and the video. */
+.drawer-body { flex: 1; overflow-y: auto; padding: 0 24px 24px; display: grid; gap: var(--space-4xl); align-content: start; }
 .drawer-body > * { min-width: 0; }
 .drawer-foot {
   display: flex; gap: var(--space-md); justify-content: flex-end; flex-wrap: wrap; padding: 14px 24px;
