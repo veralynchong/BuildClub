@@ -1,6 +1,7 @@
 import { t } from '../i18n.ts'
 import { serverText } from '../serverText.ts'
 import type { Clip, ClipSource, EditProject, SpeechCaption } from './types.ts'
+import type { ChatOp, projectSummary } from './chatOps.ts'
 
 // The editor's AI suggestions (backend/suggest.py). Every answer is a proposal; nothing is changed on the server.
 
@@ -282,4 +283,17 @@ export async function setTaskDone(planId: string, commentId: string, done: boole
     body: JSON.stringify({ done }),
   })
   return (await send<{ tasks: NoteTask[] }>(r)).tasks
+}
+
+// ---- chat editing ----
+
+export interface ChatEditAnswer {
+  source: AnswerSource
+  reply: string
+  ops: ChatOp[]
+}
+
+// One sentence from the editor's chat; the server answers with the edits it means (applied by chatOps.ts, not here).
+export async function chatEdit(planId: string, message: string, project: ReturnType<typeof projectSummary>): Promise<ChatEditAnswer> {
+  return send(await post(`${aiBase(planId)}/chat`, { message, project }))
 }
