@@ -1,5 +1,6 @@
 import type { Format, Platform, SavedIdea, Video } from '../types'
 import { stageOf } from './stage.ts'
+import { t } from './i18n.ts'
 
 // The Research tab: one client's log of reference videos (what's out there), like the agency's Excel sheet.
 // A row becomes a plan with "Plan it"; the plan then lives on the Plans board (what we're making).
@@ -296,4 +297,10 @@ export function planHasWork(plan: SavedIdea, defaultNotes = ''): boolean {
     !!plan.history?.length ||
     plan.status !== 'saved'
   )
+}
+
+// What follows the approved count in "2 of 3 approved". Once the target is met it says so, so a month that is over
+// target never reads "2 of 1". With no target set it keeps today's wording.
+export function progressLabel(approved: number, target: number): string {
+  return target > 0 && approved >= target ? t('plan.board.targetReached', { target }) : t('plan.board.ofTarget', { target })
 }

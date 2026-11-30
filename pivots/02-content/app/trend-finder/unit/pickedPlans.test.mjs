@@ -193,3 +193,12 @@ test('local migration retains a picked sample even if its id collides with a pre
   const untouched = { id: 'evergreen-t6' }
   assert.deepEqual(migrateLocal({ current: [explicit, untouched] }, new Set([explicit.id, untouched.id])), [explicit])
 })
+
+test('progressLabel: target reached instead of "2 of 1"', async () => {
+  const { progressLabel } = await import('../src/lib/research.ts')
+  assert.equal(progressLabel(0, 3), 'of 3')
+  assert.equal(progressLabel(2, 3), 'of 3')
+  assert.equal(progressLabel(3, 3), 'approved · target 3 reached')
+  assert.equal(progressLabel(2, 1), 'approved · target 1 reached')
+  assert.equal(progressLabel(0, 0), 'of 0')
+})
