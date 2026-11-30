@@ -151,7 +151,8 @@ export function gridGate(readOnly: boolean, canApprove: boolean): { notice: bool
 // image model. A node saved with a mock model therefore moves to the frame model where mock is off the menu.
 export function modelFor(models: GenModel[], savedId: string | undefined): GenModel | undefined {
   const images = models.filter((m) => m.kind === 'image')
-  return images.find((m) => m.id === savedId && m.available) ?? images.find((m) => m.available)
+  // Seedream is the storyboard model, so it wins over models listed before it.
+  return images.find((m) => m.id === savedId && m.available) ?? images.find((m) => m.id === 'seedream-4.5' && m.available) ?? images.find((m) => m.available)
 }
 
 /** Seconds a frame has been generating, and whether it is slow enough to say images can take a while. */
