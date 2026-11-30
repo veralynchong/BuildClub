@@ -92,7 +92,7 @@ export function createPreparedDataWithClock(local: Storage, _session: Storage, n
       'trend-finder.signed-in': true,
       'trend-finder.clients.v3': seed.clients,
       'remake.agency.v1': { agencyName: 'Remake', managerName: 'Annie' },
-      'remake.role.v2': 'member', 'trend-finder.workspace.v2': ids.clientId,
+      'remake.role.v2': 'manager', 'trend-finder.workspace.v2': ids.clientId,
       'remake.last-client.v1': ids.clientId, 'trend-finder.ideas.v6': state.ideas,
       'trend-finder.live-store.v1': seed.library, 'trend-finder.pulse.v1': {}, 'trend-finder.searches.v1': [],
       // Presenter saves the tofu reference herself (Save -> Research), so nothing starts pre-saved.
@@ -336,7 +336,7 @@ function validState(value: unknown, seed = preparedFixtures()): value is State {
 
 function validIdeas(value: unknown, seed = preparedFixtures()): value is State['ideas'] {
   return Array.isArray(value) && value.length === 2 && value.every((idea, i) => {
-    if (!object(idea) || idea.id !== seed.ideas[i].id || idea.clientId !== ids.clientId || idea.videoId !== ids.videoId || idea.status !== 'approved' || !Array.isArray(idea.shots) || idea.shots.length !== seed.ideas[i].shots!.length) return false
+    if (!object(idea) || idea.id !== seed.ideas[i].id || idea.clientId !== ids.clientId || idea.videoId !== ids.videoId || !['saved', 'waiting', 'approved'].includes(idea.status as string) || !Array.isArray(idea.shots) || idea.shots.length !== seed.ideas[i].shots!.length) return false
     return idea.shots.every((shot, index) => {
       if (!object(shot)) return false
       const { frameImage, palette, ...base } = shot
