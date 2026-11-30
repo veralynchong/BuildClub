@@ -26,7 +26,6 @@ import { createShareLink, revokeClientLinks } from "../lib/share";
 import { patchFor, stepOf } from "../lib/steps.ts";
 import { progressLabel } from "../lib/research.ts";
 import { useProduction } from "../lib/production.ts";
-import { ProgressRing } from "./ProgressRing";
 import { PlanCard, PlanCardBody } from "./plans/PlanCard";
 import { PlanColumn } from "./plans/PlanColumn";
 import {
@@ -370,15 +369,24 @@ export function ShortlistBoard(p: Props) {
       <header className="client-head">
         <div>
           <h1>{t("plan.board.title")}</h1>
-          <p className="muted">{t("plan.board.intro")}</p>
-        </div>
-        <div className="target">
-          <ProgressRing value={progress} size={56} stroke={6} />
-          <div className="target-text">
-            <span className="target-num">
-              {approvedCount} <span className="muted">{progressLabel(approvedCount, p.client.monthlyTarget)}</span>
+          <p className="muted plans-intro">{t("plan.board.intro")}</p>
+          {/* This month's approvals as a progress bar under the intro (was a ring on the right, 1 Dec 2026). */}
+          <div className="plans-progress">
+            <span className="plans-progress-text">
+              <span className="plans-progress-num">{approvedCount}</span>{" "}
+              <span className="muted">{progressLabel(approvedCount, p.client.monthlyTarget)}</span>{" "}
+              <span className="muted">{t("plan.board.approvedThisMonth")}</span>
             </span>
-            <span className="small muted">{t("plan.board.approvedThisMonth")}</span>
+            <div
+              className="plans-progress-track"
+              role="progressbar"
+              aria-label={t("plan.board.approvedThisMonth")}
+              aria-valuemin={0}
+              aria-valuemax={p.client.monthlyTarget}
+              aria-valuenow={Math.min(approvedCount, p.client.monthlyTarget)}
+            >
+              <span className="plans-progress-fill" style={{ width: `${progress}%` }} />
+            </div>
           </div>
         </div>
       </header>

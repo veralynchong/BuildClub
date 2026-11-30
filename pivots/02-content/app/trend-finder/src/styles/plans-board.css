@@ -123,3 +123,18 @@
 /* 16px more room at the top and bottom of each plan card (12px → 28px). */
 :root[data-ui="altitude"] .board-card.plans-card { padding-top: 28px; padding-bottom: 28px; }
 :root[data-ui="altitude"] .plans-card .plans-card-discard { top: 24px; }
+
+/* Videos approved this month: a progress bar under "Drag a card to move it." (replaces the ring, 1 Dec 2026).
+   Big enough to catch the eye: 40px serif count, 18px label, a 16px-tall bar. */
+:root[data-ui="altitude"] .plans-progress { display: grid; gap: var(--space-base); margin-top: 24px; padding-block: 16px 20px; /* 48px above and below */ width: 560px; max-width: 100%; }
+:root[data-ui="altitude"] .plans-progress-text { font-size: var(--text-lg); line-height: 1.3; }
+:root[data-ui="altitude"] .plans-progress-text .muted { color: var(--fg); }
+:root[data-ui="altitude"] .plans-progress-num { font-family: var(--font-serif); font-weight: 600; font-size: 40px; line-height: 1; letter-spacing: -0.02em; color: var(--blue); font-variant-numeric: tabular-nums; }
+:root[data-ui="altitude"] .plans-progress-track { position: relative; height: 16px; border-radius: var(--radius-pill); background: var(--line); overflow: hidden; }
+:root[data-ui="altitude"] .plans-progress-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--blue); transition: width var(--dur-slow, 0.4s) var(--ease, ease); }
+/* "Drag a card to move it.": 16px, bold. */
+:root[data-ui="altitude"] .client.board .client-head p.plans-intro { font-size: var(--text-body); font-weight: 600; }
+/* Plans header centred: title, intro and the monthly progress bar (Video edit shares .client-head, so scoped by .plans-intro). */
+:root[data-ui="altitude"] .client.board .client-head:has(.plans-intro) { justify-content: center; text-align: center; }
+:root[data-ui="altitude"] .client.board .client-head:has(.plans-intro) > div:first-child { justify-items: center; }
+:root[data-ui="altitude"] .client.board .client-head:has(.plans-intro) .plans-progress { justify-self: center; }
