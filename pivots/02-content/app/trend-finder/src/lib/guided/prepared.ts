@@ -91,7 +91,7 @@ export function createPreparedDataWithClock(local: Storage, _session: Storage, n
     local: {
       'trend-finder.signed-in': true,
       'trend-finder.clients.v3': seed.clients,
-      'remake.agency.v1': { agencyName: 'Prepared sample workspace', managerName: 'Annie' },
+      'remake.agency.v1': { agencyName: 'Remake', managerName: 'Annie' },
       'remake.role.v2': 'member', 'trend-finder.workspace.v2': ids.clientId,
       'remake.last-client.v1': ids.clientId, 'trend-finder.ideas.v6': state.ideas,
       'trend-finder.live-store.v1': seed.library, 'trend-finder.pulse.v1': {}, 'trend-finder.searches.v1': [],
@@ -119,6 +119,8 @@ export function createPreparedDataWithClock(local: Storage, _session: Storage, n
     }
     local.setItem('prepared-research-cache.v1', 'true')
   }
+  const slotsKey = 'trend-finder.research-slots.v2'
+  const readLocal = (key: string): unknown[] => { try { const v = JSON.parse(local.getItem(key) ?? 'null'); return Array.isArray(v) ? v : [] } catch { return [] } }
   const projects = preparedResearchProjects(local, bootstrap.local[researchKey], bootstrap.local['trend-finder.research-slots.v2'] as ResearchSlot[])
   bootstrap.local[researchKey] = projects.rows
   bootstrap.local['trend-finder.research-slots.v2'] = projects.slots
@@ -159,6 +161,8 @@ export function createPreparedDataWithClock(local: Storage, _session: Storage, n
       if (path === '/api/health') return json({ live: true, demo: true, platforms: ['instagram','tiktok'], platformCounts: { instagram: preparedSearchResult.videos.length, tiktok: preparedTikTokSearchResult.videos.length }, resultsPerSearch: seed.library.videos.length, prepared: true })
       if (path === '/api/auth/me') return json({ users: false })
       if (path === '/api/auth/config') return json({ google: false })
+      // Research lives in this session's scoped storage (seeded above); the API view of it is the same rows.
+      if (path === '/api/research') return json({ entries: readLocal(researchKey), slots: readLocal(slotsKey) }, 200, { ETag: '"prepared-research"' })
       if (path === '/api/clients') return json(state.clients)
       if (path === '/api/ideas') return json(state.ideas, 200, { ETag: `"${state.rev}"` })
       if (path === '/api/library') return json(state.library)
@@ -166,6 +170,11 @@ export function createPreparedDataWithClock(local: Storage, _session: Storage, n
       if (path === '/api/gen/models') return json({ models: preparedModels })
       if (path === '/api/gen/budget') return json({ image: { spent: 0, cap: 0 }, video: { spent: 0, cap: 0 }, voice: { spent: 0, cap: 0 } })
       if (path === '/api/production') return json({ ideas: Object.fromEntries(Object.values(ids.plans).map((id) => [id, { cut: true, published: false, activityAt: preparedAt }])) })
+    }
+    if (method === 'PUT' && path === '/api/research') {
+      if (!object(body) || !Array.isArray(body.entries) || !Array.isArray(body.slots)) return error('Invalid prepared Research sheet.')
+      local.setItem(researchKey, JSON.stringify(body.entries)); local.setItem(slotsKey, JSON.stringify(body.slots))
+      return json(body, 200, { ETag: '"prepared-research"' })
     }
     if (method === 'PUT' && path === '/api/ideas') {
       if (!validIdeas(body, seed)) return error('Only the fixed prepared plans may be saved.')

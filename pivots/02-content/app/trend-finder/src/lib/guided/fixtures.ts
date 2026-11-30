@@ -697,7 +697,7 @@ export function preparedFixtures() {
     const start = time; time = Math.round((time + s.durationSeconds) * 100) / 100
     return { id: s.id, time: `${start}-${time}s`, shot: s.action, line: '', text: '', purpose: i === 0 ? 'hook' : i === 20 ? 'cta' : 'body', tip: 'Prepared reference breakdown; no spoken narration.' }
   })
-  const client: Client = { id: ids.clientId, name: 'Ever Green · Prepared sample', niche: 'Silken tofu', audience: 'Home cooks', monthlyTarget: 1, examples: ['Tofu Recipe'], cannot: [], brand: { font: 'Noto Sans TC', color: null }, kit: { items: [] } }
+  const client: Client = { id: ids.clientId, name: 'Ever Green', niche: 'Silken tofu', audience: 'Home cooks', monthlyTarget: 2, examples: ['Tofu Recipe'], cannot: [], brand: { font: 'Noto Sans TC', color: null }, kit: { items: [] } }
   const video = preparedSearchVideo(preparedSearchResult.videos[0])
   const format: Format = { id: ids.formatId, name: tofuCase.title, short: 'Tofu okonomiyaki', tags: [], audiences: ['Home cooks'], summary: `Prepared analysis: ${tofuCase.analysis.summary}`, why: { hook: 'Immediate tofu reveal.', first3s: 'Fast preparation cuts.', length: tofuCase.analysis.pacing, format: 'Visual recipe and product reveal.', sound: tofuCase.analysis.audioNote, hookType: 'visual' }, shotList: shots, props: ['Silken tofu', 'Bowl', 'Frying pan'], needs: [], needsKnown: true, lines: [
     { time: '0-6.13s', role: 'hook', text: 'Quoted source on-screen text (not spoken): "Turn tofu into..."' },
