@@ -133,9 +133,9 @@ export const viewsPerFollower = (e: Pick<ResearchEntry, 'views' | 'followers'>):
 export const planOf = (e: ResearchEntry, ideas: SavedIdea[]): SavedIdea | undefined =>
   ideas.find((i) => i.clientId === e.clientId && i.videoId === e.videoId)
 
-export function researchStatus(e: ResearchEntry, ideas: SavedIdea[]): ResearchStatus {
+export function researchStatus(e: ResearchEntry, ideas: SavedIdea[], guidePicked?: Set<string>): ResearchStatus {
   const plan = planOf(e, ideas)
-  if (!plan) return 'none'
+  if (!plan) return guidePicked?.has(e.id) ? 'planning' : 'none'
   if (plan.status === 'saved' || plan.status === 'rejected') return 'planning'
   if (plan.status === 'waiting') return 'waiting'
   return stageOf(plan) ?? 'approved'

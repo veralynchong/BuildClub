@@ -1377,11 +1377,19 @@ export default function App() {
 
   // Research's Status dropdown. Only plans still being planned are deleted here; one sent for approval or further
   // along is changed on Plans (the dropdown locks it too).
+  const [guidePicked, setGuidePicked] = useState<Set<string>>(() => new Set())
   const pickRow = (rowId: string, pick: RowPick) => {
     const row = research.find((e) => e.id === rowId)
     if (!row) return
     const stillPlanning = (i: SavedIdea) => i.status === 'saved' || i.status === 'rejected'
     const plan = planOf(row, ideas)
+    // Guided demo: the prepared API only accepts the fixed tofu plans, so any other row is marked Picked locally
+    // and the presenter goes to Plans, where the prepared plans are.
+    if (guidedRuntime && row.videoId !== GUIDED_IDS.videoId) {
+      setGuidePicked((prev) => { const next = new Set(prev); if (pick === 'picked') next.add(rowId); else next.delete(rowId); return next })
+      if (pick === 'picked') setView('shortlist')
+      return
+    }
     if (pick === 'picked') {
       if (plan) return planRow(rowId, false)
       // The same video's earlier pick steps down to Backup, and its plan goes.
@@ -2051,10 +2059,9 @@ export default function App() {
             <ResearchScreen
               client={client}
               entries={myResearch}
-              statusOf={(e) => researchStatus(e, shownIdeas)}
+              statusOf={(e) => researchStatus(e, shownIdeas, guidePicked)}
               onUpdate={(id, patch) => setResearch((prev) => prev.map((e) => (e.id === id ? { ...e, ...patch } : e)))}
               onRemove={removeResearch}
-              canPick={guidedRuntime ? (entry) => entry.videoId === GUIDED_IDS.videoId : undefined}
               onPick={pickRow}
               planHasWork={(e) => {
                 const plan = planOf(e, ideas)

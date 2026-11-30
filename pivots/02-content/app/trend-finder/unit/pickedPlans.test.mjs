@@ -85,7 +85,7 @@ test('a missing library format does not hide a picked sample plan', () => {
 })
 
 const pickRowBody = source.slice(source.indexOf('  const pickRow = '), source.indexOf('  // Research\'s "Add from link"'))
-const callPickRow = compile(pickRowBody + ';return pickRow;', [
+const callPickRow = compile('const guidedRuntime = null, setGuidePicked = () => {};' + pickRowBody + ';return pickRow;', [
   'research', 'ideas', 'planOf', 'planRow', 'setIdeas', 'setResearch',
 ])
 
@@ -126,6 +126,7 @@ const app = compile(`
   const setResearch = () => {}, breakDown = () => {}, setOpenVideoId = () => {};
   const setPlanFrom = () => {}, setPlanIdeaId = () => {}, setView = () => {};
   const view = 'research', researchSlots = [], synced = true;
+  const guidedRuntime = null, guidePicked = new Set(), setGuidePicked = () => {};
   const inResearch = new Set(research.map((r) => r.videoId));
   const inTwoWeeks = () => '2099-01-01';
   ${saveBody}
