@@ -1,5 +1,14 @@
 # STATUS
 
+## 2026-11-30（晚）：定 final demo 計畫，整理 main
+
+- 一行狀態：今天下午修了範例模式和 Pick this 等 demo 問題（`fix/demo-prep-sample`，15 個 commit，已部署 team :8803）。晚上和隊友決定：改回 Storyboard 分鏡格、剪輯器加對話改片、只用 team 一個帳號、現場真跑 3 步。計畫在 `docs/demo-final-plan.md`。
+- 最後驗證 2026-11-30：`bash bin/verify.sh full` GREEN（後端 1266 passed、3 skipped；前端 unit 全過）於 4bfddcf。
+- PR #63（`fix/demo-prep-sample` → main）已開，包含 #56–#62，等使用者跑合併指令。
+- 回報板：Notion「Remake Demo — Bug & Feedback Board」，已放 4 個已知問題。
+- 已知問題：Plans 看板真實帳號不能拖、「2 of 1」、重複卡片、Storyboard 導向 canvas；14:26–14:30 有 6 個企劃被蓋掉（已從 backup 補回，原因未確認）。
+- 下一步：合併 #63 → 關 #56–#62 → 開 session A（P1）和 session B（P2）。
+
 ## 2026-11-17（19:20）：修搜尋那一步的問題（分支 `fix/search-step-issues`，疊在 #62）
 
 - 一行狀態：讀了使用者的 Google Doc（`2026-11-16_self-run-log_v03`，內容就是 P1–P17）。修了 P5/B4（預設顯示全部，1M+/50K 改成可選連結）、B2（`recipe` 不再是 stopword）、B5（照輸入字序送出）、B3（等待文字改「最多約 2 分鐘」）、P6（存 Apify `isSlideshow`，加 Videos/Slideshows 選單；舊快取當影片）、P16（Home、Compare、Research 讀不到的封面隱藏）。commit 6f57faf 已 push；PR 還沒開（`gh pr create` 被 `block-dangerous-commands.sh` 解析失敗擋下，要使用者自己開）。
