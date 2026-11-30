@@ -141,3 +141,8 @@ test('generatingElapsed counts whole seconds and flags a slow image after 30 s',
   assert.deepEqual(generatingElapsed(1000, 31_000), { sec: 30, slow: true })
   assert.deepEqual(generatingElapsed(5000, 1000), { sec: 0, slow: false })
 })
+
+test('modelFor prefers Seedream over an earlier paid model when no saved model is usable', () => {
+  assert.equal(modelFor([img('openrouter-nano-banana-2'), img('seedream-4.5')], undefined).id, 'seedream-4.5')
+  assert.equal(modelFor([img('openrouter-nano-banana-2'), img('seedream-4.5', false)], undefined).id, 'openrouter-nano-banana-2')
+})

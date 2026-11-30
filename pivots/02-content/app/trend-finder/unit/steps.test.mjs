@@ -179,3 +179,13 @@ test('only taking an approval back needs confirming', () => {
   assert.equal(needsConfirm({ ...idea, status: 'saved' }, 'storyboard'), false)
   assert.equal(needsConfirm({ ...idea, status: 'waiting' }, 'filming'), false)
 })
+
+test('manager: a waiting plan can go to Approved, an approved one back to Storyboard; a member cannot approve', () => {
+  const waiting = { ...idea, status: 'waiting' }
+  const shots = [shot({ line: 'a', frameImage: '/f/1' })]
+  assert.ok(targetsOf(waiting, shots, none, true).includes('filming'))
+  assert.ok(!targetsOf(waiting, shots, none, false).includes('filming'))
+  const approved = { ...idea, status: 'approved' }
+  assert.ok(targetsOf(approved, shots, none, true).includes('storyboard'))
+  assert.ok(!targetsOf(approved, shots, none, false).includes('filming'))
+})

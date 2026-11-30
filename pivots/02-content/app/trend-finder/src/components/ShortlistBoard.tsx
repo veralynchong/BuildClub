@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { createPortal } from "react-dom";
-import { getGuidedRuntime } from "../lib/guided/runtime";
 import {
   DndContext,
   DragOverlay,
@@ -25,6 +24,7 @@ import { useApp, useManagerName } from "../lib/appContext";
 import { t } from "../lib/i18n";
 import { createShareLink, revokeClientLinks } from "../lib/share";
 import { needsConfirm, patchFor, stepOf, targetsOf } from "../lib/steps.ts";
+import { progressLabel } from "../lib/research.ts";
 import { useProduction } from "../lib/production.ts";
 import { ProgressRing } from "./ProgressRing";
 import { PlanCard, PlanCardBody } from "./plans/PlanCard";
@@ -127,8 +127,9 @@ export function ShortlistBoard(p: Props) {
     if (column === "planning" && i.status !== "approved" && !targets.includes("waiting")) targets.push("waiting");
     // The manager can approve a plan straight from Still planning.
     if (column === "planning" && canDecide && i.status !== "approved" && !targets.includes("approved")) targets.push("approved");
-    // Prepared demo only: its plans carry a finished cut, so a plan sent back to Waiting could not be approved again by drag.
-    if (getGuidedRuntime() && column === "waiting" && canDecide && i.status === "waiting" && !targets.includes("approved")) targets.push("approved");
+    // A plan with a finished cut would read as Editing after the approval, so the step check above drops it: the
+    // approver can still drag a waiting plan to Approved.
+    if (column === "waiting" && canDecide && i.status === "waiting" && !targets.includes("approved")) targets.push("approved");
     if (column !== "planning" && !sig.published && step !== "posted") targets.push("planning");
     return { step, column, targets };
   };
@@ -231,7 +232,11 @@ export function ShortlistBoard(p: Props) {
   // plan can really do (send, approve, stage); the card then lands in the step its data says.
   const move = (idea: SavedIdea, to: Column) => {
     const step = stepOfColumn(to);
-    if (!infos.get(idea.id)?.targets.includes(to)) return;
+    if (!infos.get(idea.id)?.targets.includes(to)) {
+      // Say why a drop did nothing, instead of leaving the card where it was without a word.
+      if (to === "approved" && !canDecide) setSaid(t("plan.board.said.onlyApprover"));
+      return;
+    }
     // Taking an approval back asks first; nothing changes until "Continue".
     if (to === "planning" ? idea.status === "approved" : !!step && needsConfirm(idea, step)) {
       setConfirm({ id: idea.id, to });
@@ -394,7 +399,7 @@ export function ShortlistBoard(p: Props) {
           <ProgressRing value={progress} size={56} stroke={6} />
           <div className="target-text">
             <span className="target-num">
-              {approvedCount} <span className="muted">{t("plan.board.ofTarget", { target: p.client.monthlyTarget })}</span>
+              {approvedCount} <span className="muted">{progressLabel(approvedCount, p.client.monthlyTarget)}</span>
             </span>
             <span className="small muted">{t("plan.board.approvedThisMonth")}</span>
           </div>
