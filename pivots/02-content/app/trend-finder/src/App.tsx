@@ -1077,7 +1077,10 @@ export default function App() {
 
   const savedForClient = new Set(shownIdeas.filter((i) => i.clientId === client.id).map((i) => i.videoId))
   // This client's Research rows, and the videos they hold.
-  const myResearch = research.filter((e) => e.clientId === client.id && (!guidedRuntime || guideReferenceSaved || e.videoId !== GUIDED_IDS.videoId)).map((row) => guidedRuntime ? presentPreparedResearch(row) : row)
+  // Guided demo: Video 1 never lists the built-in '.sample' rows an older build seeded there, whatever the
+  // session's storage still holds (30 Nov 2026).
+  const guideHidden = (e: ResearchEntry) => !!guidedRuntime && e.slotId === GUIDED_IDS.slotId && String(e.account ?? '').endsWith('.sample')
+  const myResearch = research.filter((e) => e.clientId === client.id && !guideHidden(e) && (!guidedRuntime || guideReferenceSaved || e.videoId !== GUIDED_IDS.videoId)).map((row) => guidedRuntime ? presentPreparedResearch(row) : row)
   const inResearch = new Set(myResearch.map((e) => e.videoId))
   // Which of the client's videos (1 to 12) each Research video is filed under, for the Plans cards.
   const videoNoById = new Map<string, number>()
@@ -2063,6 +2066,7 @@ export default function App() {
               onUpdate={(id, patch) => setResearch((prev) => prev.map((e) => (e.id === id ? { ...e, ...patch } : e)))}
               onRemove={removeResearch}
               onPick={pickRow}
+              pickAny={!!guidedRuntime}
               planHasWork={(e) => {
                 const plan = planOf(e, ideas)
                 const v = plan && videoById.get(plan.videoId)
@@ -2084,7 +2088,7 @@ export default function App() {
               onFindIdeas={() => navTo('search')}
               platforms={SEARCH_PLATFORMS}
               slots={researchSlots.filter((s) => s.clientId === client.id).sort((a, b) => a.number - b.number)}
-              summaryOf={(slot) => slotSummary(slot, research, shownIdeas)}
+              summaryOf={(slot) => slotSummary(slot, guidedRuntime ? research.filter((e) => !guideHidden(e)) : research, shownIdeas)}
               onCreateSlot={({ number, topic, dueDate, refs }) => {
                 const slot = newSlot(client.id, researchSlots, topic, dueDate, Date.now(), number)
                 setResearchSlots((prev) => [...prev, slot])

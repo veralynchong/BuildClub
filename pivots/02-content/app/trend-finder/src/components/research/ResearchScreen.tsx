@@ -43,6 +43,8 @@ export interface ResearchScreenProps {
   // The Status control. 'picked' makes the row's plan (Still planning) without leaving the page; the video's
   // earlier pick steps down to Backup and its plan is deleted. 'none' / 'backup' on a picked row deletes its plan.
   canPick?: (entry: ResearchEntry) => boolean
+  // Guided demo: the same video's earlier pick never locks another row's "Pick this", and switching never asks.
+  pickAny?: boolean
   onPick: (id: string, pick: RowPick) => void
   // Whether a picked row's plan has work in it (shots, notes, sent before). Picking another row in the same video
   // asks first only then; an untouched plan is replaced at once. Without it, every switch asks.
@@ -338,7 +340,7 @@ export function ResearchScreen(p: ResearchScreenProps) {
     const value: RowPick = s !== 'none' ? 'picked' : e.backup ? 'backup' : 'none'
     const referenceOnly = p.canPick?.(e) === false
     const locked = referenceOnly || s !== 'none' && s !== 'planning'
-    const other = group.summary?.picked && group.summary.picked.id !== e.id ? group.summary.picked : undefined
+    const other = !p.pickAny && group.summary?.picked && group.summary.picked.id !== e.id ? group.summary.picked : undefined
     const otherLocked = !!other && group.summary!.status !== 'planning'
     const choose = (to: RowPick) => {
       if (referenceOnly || to === value) return
