@@ -118,7 +118,7 @@ export function ResearchSheet(p: Props) {
           {t(pk.isPicked ? 'research.sheet.picked' : 'research.sheet.pickThis')}
         </button>
         <span className="rs-s-badges">{kit.statusBadge(e, rowRole(e, g))}</span>
-        {pk.locked && <span className="rs-locked small muted">{t(pk.referenceOnly ? 'research.referenceOnly' : 'research.sheet.lockedNote')}</span>}
+        {pk.locked && !pk.referenceOnly && <span className="rs-locked small muted">{t('research.sheet.lockedNote')}</span>}
       </>
     )
   }

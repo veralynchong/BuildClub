@@ -391,7 +391,7 @@ export function ResearchScreen(p: ResearchScreenProps) {
         >
           {t(isPicked ? 'research.pick.picked' : 'research.pick.pickThis')}
         </button>
-        {locked && <span className="rs-locked small muted">{referenceOnly ? t('research.referenceOnly') : t('research.pick.locked', { status: statusText(s) })}</span>}
+        {locked && !referenceOnly && <span className="rs-locked small muted">{t('research.pick.locked', { status: statusText(s) })}</span>}
         {askBox(e)}
       </span>
     )
