@@ -43,8 +43,6 @@ export interface ResearchScreenProps {
   // The Status control. 'picked' makes the row's plan (Still planning) without leaving the page; the video's
   // earlier pick steps down to Backup and its plan is deleted. 'none' / 'backup' on a picked row deletes its plan.
   canPick?: (entry: ResearchEntry) => boolean
-  // Guided demo: the same video's earlier pick never locks another row's "Pick this", and switching never asks.
-  pickAny?: boolean
   onPick: (id: string, pick: RowPick) => void
   // Whether a picked row's plan has work in it (shots, notes, sent before). Picking another row in the same video
   // asks first only then; an untouched plan is replaced at once. Without it, every switch asks.
@@ -333,15 +331,15 @@ export function ResearchScreen(p: ResearchScreenProps) {
   }
   // Status: three buttons (Not picked / Backup / ★ Picked). Picking sends the row to Plans at once (Still planning)
   // and moves it to the top of its video. A plan past Still planning is locked here: it changes on Plans, where the
-  // manager approves. Un-picking deletes the plan and asks first; picking another row in the same video asks only
-  // when the earlier pick's plan has work in it.
+  // manager approves, and it keeps its plan when another row in the same video is picked next to it. Un-picking
+  // deletes the plan and asks first; picking another row asks only when an earlier pick still being planned (the
+  // plan this pick replaces) has work in it.
   const pickInfo = (e: ResearchEntry, group: Group): PickInfo => {
     const s = statusOf(e)
     const value: RowPick = s !== 'none' ? 'picked' : e.backup ? 'backup' : 'none'
     const referenceOnly = p.canPick?.(e) === false
     const locked = referenceOnly || s !== 'none' && s !== 'planning'
-    const other = !p.pickAny && group.summary?.picked && group.summary.picked.id !== e.id ? group.summary.picked : undefined
-    const otherLocked = !!other && group.summary!.status !== 'planning'
+    const other = group.summary?.refs.find((r) => r.id !== e.id && statusOf(r) === 'planning')
     const choose = (to: RowPick) => {
       if (referenceOnly || to === value) return
       if (value === 'picked') return setAsking({ id: e.id, to, text: t('research.pick.askUnpick', { account: e.account }) })
@@ -351,7 +349,7 @@ export function ResearchScreen(p: ResearchScreenProps) {
       if (sent?.id === e.id) setSent(null)
       p.onPick(e.id, to)
     }
-    return { referenceOnly, status: s, isPicked: value === 'picked', locked, otherLocked, choose }
+    return { referenceOnly, status: s, isPicked: value === 'picked', locked, choose }
   }
   // "This deletes the plan for …": Continue / Cancel, under the pick control.
   const askBox = (e: ResearchEntry) => {
@@ -379,7 +377,7 @@ export function ResearchScreen(p: ResearchScreenProps) {
     )
   }
   const pickControl = (e: ResearchEntry, group: Group) => {
-    const { status: s, isPicked, locked, otherLocked, referenceOnly, choose } = pickInfo(e, group)
+    const { status: s, isPicked, locked, referenceOnly, choose } = pickInfo(e, group)
     // One button (founder, 4 Nov 2026): "Pick this", or "★ Picked" to take the pick back.
     return (
       <span className="rs-pick-wrap">
@@ -388,7 +386,7 @@ export function ResearchScreen(p: ResearchScreenProps) {
           className={`btn btn-primary btn-sm rs-pick-btn${isPicked ? ' is-picked' : ''}`}
           aria-pressed={isPicked}
           aria-label={t(isPicked ? 'research.pick.unpickAria' : 'research.pick.pickAria', { account: e.account })}
-          disabled={locked || (!isPicked && otherLocked)}
+          disabled={locked}
           onClick={() => choose(isPicked ? 'none' : 'picked')}
         >
           {t(isPicked ? 'research.pick.picked' : 'research.pick.pickThis')}

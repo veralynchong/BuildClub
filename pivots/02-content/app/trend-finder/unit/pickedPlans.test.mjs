@@ -171,7 +171,7 @@ test('explicit openPlan restores the correct client plan without duplicating it'
   assert.deepEqual(a.visible(), [{ ...other, savedInLive: true }])
 })
 
-test('hidden approved/waiting plans still guard another pick in the same slot', () => {
+test('a hidden approved/waiting plan keeps its plan when another row in the same slot is picked', () => {
   for (const status of ['approved', 'waiting']) {
     const rows = [{ id: 'old-row', clientId: 'evergreen', videoId: 't6', slotId: 'slot' },
       { id: 'new-row', clientId: 'evergreen', videoId: 't14', slotId: 'slot' }]
@@ -179,7 +179,10 @@ test('hidden approved/waiting plans still guard another pick in the same slot', 
     const a = makeApp([existing], rows)
     assert.equal(a.status(rows[0]), 'none')
     a.pickRow('new-row', 'picked')
-    assert.deepEqual(a.ideas(), [existing])
+    // 30 Nov 2026: the earlier plan is kept untouched and the new row gets its own plan next to it.
+    assert.deepEqual(a.ideas().find((i) => i.id === existing.id), existing)
+    assert.equal(a.ideas().length, 2)
+    assert.equal(a.ideas().find((i) => i.videoId === 't14').status, 'saved')
   }
 })
 

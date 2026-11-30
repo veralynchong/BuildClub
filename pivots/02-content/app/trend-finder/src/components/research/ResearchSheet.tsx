@@ -23,8 +23,6 @@ export interface PickInfo {
   isPicked: boolean
   // The plan is past Still planning: it changes on Plans.
   locked: boolean
-  // Another reference in this video is picked and locked.
-  otherLocked: boolean
   // Asks first when the change deletes a plan.
   choose: (to: RowPick) => void
 }
@@ -111,7 +109,7 @@ export function ResearchSheet(p: Props) {
           className={`btn btn-primary btn-sm rs-s-pick${pk.isPicked ? ' is-picked' : ''}`}
           aria-pressed={pk.isPicked}
           aria-label={t(pk.isPicked ? 'research.pick.unpickAria' : 'research.pick.pickAria', { account: e.account })}
-          disabled={pk.locked || (!pk.isPicked && pk.otherLocked)}
+          disabled={pk.locked}
           onClick={() => pk.choose(pk.isPicked ? 'none' : 'picked')}
         >
           {pk.isPicked && crown}

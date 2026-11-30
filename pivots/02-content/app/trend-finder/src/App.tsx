@@ -1395,12 +1395,15 @@ export default function App() {
     }
     if (pick === 'picked') {
       if (plan) return planRow(rowId, false)
-      // The same video's earlier pick steps down to Backup, and its plan goes.
+      // The same video's earlier pick still being planned steps down to Backup, and its plan goes. One past Still
+      // planning (waiting, approved or further) keeps its plan and its place: this row is picked next to it.
       const before = row.slotId
-        ? research.filter((e) => e.clientId === row.clientId && e.slotId === row.slotId && e.id !== row.id && planOf(e, ideas))
+        ? research.filter((e) => {
+            const theirs = e.clientId === row.clientId && e.slotId === row.slotId && e.id !== row.id && planOf(e, ideas)
+            return !!theirs && stillPlanning(theirs)
+          })
         : []
       const theirPlans = before.map((e) => planOf(e, ideas)!)
-      if (theirPlans.some((i) => !stillPlanning(i))) return
       const drop = new Set(theirPlans.map((i) => i.id))
       const demoted = new Set(before.map((e) => e.id))
       if (drop.size) setIdeas((prev) => prev.filter((i) => !drop.has(i.id)))
@@ -2066,7 +2069,6 @@ export default function App() {
               onUpdate={(id, patch) => setResearch((prev) => prev.map((e) => (e.id === id ? { ...e, ...patch } : e)))}
               onRemove={removeResearch}
               onPick={pickRow}
-              pickAny={!!guidedRuntime}
               planHasWork={(e) => {
                 const plan = planOf(e, ideas)
                 const v = plan && videoById.get(plan.videoId)
