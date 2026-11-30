@@ -1226,6 +1226,9 @@ export default function App() {
     if (guideState) setGuideTarget({ ...guideState, stepId: 'research' })
   }
 
+  // The row's id for a video: sample rows seeded by the guided demo have their own ids, not researchId().
+  const researchRowId = (videoId: string) => research.find((e) => e.clientId === client.id && e.videoId === videoId)?.id ?? researchId(client.id, videoId)
+
   // Takes a row off Research, but never one with a plan (the plan keeps its row).
   const removeResearch = (rowId: string) => {
     const row = research.find((e) => e.id === rowId)
@@ -1236,7 +1239,7 @@ export default function App() {
   // The Save button: on, it's a Research row; pressed again (and not planned yet), the row comes off.
   const toggleSave = (videoId: string) => {
     if (inResearch.has(videoId)) {
-      removeResearch(researchId(client.id, videoId))
+      removeResearch(researchRowId(videoId))
       setSavedNote((n) => (n?.videoId === videoId ? null : n))
     } else askSave(videoId)
   }
@@ -1913,7 +1916,7 @@ export default function App() {
               // Rows the team saved (not the made-up sample rows), so the demo's suggestions don't all disappear.
               researched={new Set(myResearch.filter((e) => e.source !== 'sample').map((e) => e.videoId))}
               onSave={askSave}
-              onUndoSave={(videoId) => removeResearch(researchId(client.id, videoId))}
+              onUndoSave={(videoId) => removeResearch(researchRowId(videoId))}
               onPlanShots={(videoId) => planNow(videoId)}
               onOpenPlan={openPlan}
               onOpenPlans={openPlans}
@@ -2363,7 +2366,7 @@ export default function App() {
           where={savedWhere}
           onChange={myVideos.length ? () => setPendingSave({ videoId: savedNote.videoId, move: true }) : undefined}
           onUndo={() => {
-            removeResearch(researchId(client.id, savedNote.videoId))
+            removeResearch(researchRowId(savedNote.videoId))
             setSavedNote(null)
           }}
           onDismiss={dismissSaved}
