@@ -101,8 +101,13 @@
   @keyframes plan-modal-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
 }
 
-/* Get review link sits under each card in Waiting for approval, full width. */
-:root[data-ui="altitude"] .plans-card .board-card-actions .board-card-link { flex-basis: 100%; margin-top: var(--space-2xs); }
+/* Get review link on cards in Waiting for approval: a link icon and grey text next to Open storyboard (1 Dec 2026). */
+:root[data-ui="altitude"] .plans-card .board-card-actions .board-card-link {
+  display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 4px 0; border: 0; background: none;
+  font: 500 var(--text-xs)/1.4 var(--font-sans); color: var(--muted); cursor: pointer;
+}
+@media (hover: hover) { :root[data-ui="altitude"] .plans-card .board-card-actions .board-card-link:hover { color: var(--fg); } }
+:root[data-ui="altitude"] .plans-card .board-card-actions .board-card-link:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
 /* Column titles (Still planning, Waiting for approval, Approved, ready to film) are bold; the count stays light. */
 :root[data-ui="altitude"] .plans-col-head h2 { font-weight: 600; }
 :root[data-ui="altitude"] .plans-col-head h2 .plans-count { font-weight: 400; }

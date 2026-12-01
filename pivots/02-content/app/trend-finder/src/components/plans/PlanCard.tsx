@@ -133,7 +133,7 @@ export function PlanCard(p: Props) {
       <PlanCardBody idea={p.idea} video={p.video} format={p.format} cutSentBack={p.cutSentBack} videoNo={p.videoNo} title={p.title} />
 
       <div className="board-card-actions" {...keep}>
-        <button className="btn btn-ghost btn-sm" onClick={p.onOpenPlan}>
+        <button className="btn btn-primary btn-sm" onClick={p.onOpenPlan}>
           {t("plan.card.openPlan")}
         </button>
         {p.actions}

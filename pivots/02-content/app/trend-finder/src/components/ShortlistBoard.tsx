@@ -121,7 +121,11 @@ export function ShortlistBoard(p: Props) {
     const n = p.videoNoById?.get(i.videoId);
     return n === undefined || lead.get(n)?.id === i.id;
   });
-  const noPlan = (p.researchVideos ?? []).filter((r) => !lead.has(r.number)).sort((a, b) => a.number - b.number);
+  // "No plan yet" cards for Research videos without a plan: hidden for now (1 Dec 2026). Set to true to bring them back.
+  const SHOW_NO_PLAN = false;
+  const noPlan = SHOW_NO_PLAN
+    ? (p.researchVideos ?? []).filter((r) => !lead.has(r.number)).sort((a, b) => a.number - b.number)
+    : [];
   const signalsById = useProduction(p.client.id);
   const formatOf = (i: SavedIdea) =>
     p.formatById.get(p.videoById.get(i.videoId)?.formatId ?? "");
@@ -284,12 +288,6 @@ export function ShortlistBoard(p: Props) {
     }));
     focusAfter.current = idea.id;
   };
-  // "Take back" on a waiting card.
-  const withdraw = (idea: SavedIdea) => {
-    backToPlanning(idea);
-    setSaid(t("plan.board.said.tookBack", { name: nameOf(idea) }));
-  };
-
   const ideaOf = (id: string | number) => mine.find((i) => i.id === id);
   const announcements: Announcements = {
     onDragStart: ({ active }) => t("plan.board.ann.pickedUp", { name: nameOf(ideaOf(active.id)) }),
@@ -335,25 +333,23 @@ export function ShortlistBoard(p: Props) {
           cutSentBack={signalsById[idea.id]?.cutSentBack}
           actions={
             <>
-              {idea.status === "approved" && (
-                <button className="btn btn-primary btn-sm" onClick={() => p.onMakeVideo(idea.id)}>
-                  {t("canvas.makeVideo")}
-                </button>
-              )}
-              {idea.status === "waiting" && (
-                <button className="link-btn" onClick={() => withdraw(idea)}>
-                  {t("plan.board.takeBack")}
-                </button>
-              )}
+              {/* "Make the video" (approved) and "Take back" (waiting) were removed from the cards (1 Dec 2026);
+                  a plan can still be dragged back to Still planning. */}
               {idea.status === "waiting" && (
                 <button
-                  className="btn btn-primary btn-sm board-card-link"
+                  type="button"
+                  className="board-card-link"
                   onClick={() => {
                     setCopied(false);
                     setLinkOpen(true);
                     if (!shownLink) makeLink();
                   }}
                 >
+                  {/* A link icon and grey text, no button fill (1 Dec 2026). */}
+                  <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5" />
+                    <path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5" />
+                  </svg>
                   {t("plan.board.getLink")}
                 </button>
               )}
@@ -448,7 +444,7 @@ export function ShortlistBoard(p: Props) {
                           </div>
                           {p.onOpenResearch && (
                             <div className="board-card-actions">
-                              <button type="button" className="btn btn-ghost btn-sm" onClick={p.onOpenResearch}>{t("plan.card.addInResearch")}</button>
+                              <button type="button" className="btn btn-primary btn-sm" onClick={p.onOpenResearch}>{t("plan.card.addInResearch")}</button>
                             </div>
                           )}
                         </div>
