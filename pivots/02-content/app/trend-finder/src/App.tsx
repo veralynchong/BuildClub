@@ -80,6 +80,7 @@ import type { Key, Lang, Vars } from './lib/i18n'
 import { AppContext } from './lib/appContext'
 import type { AppContextValue } from './lib/appContext'
 import { ShortlistBoard } from './components/ShortlistBoard'
+import { StoryboardPick } from './components/storyboard/StoryboardPick'
 import { CanvasPick } from './components/CanvasPick'
 import { BoardPick } from './components/BoardPick'
 import { approvedPlans, boardPlans, storyboardTarget } from './lib/canvasPick'
@@ -1085,9 +1086,12 @@ export default function App() {
   const inResearch = new Set(myResearch.map((e) => e.videoId))
   // Which of the client's videos (1 to 12) each Research video is filed under, for the Plans cards.
   const videoNoById = new Map<string, number>()
+  // And that Research video's title ("Easy tofu dessert"), which the Plans cards show as the plan's title.
+  const videoTitleById = new Map<string, string>()
   for (const e of myResearch) {
     const slot = e.slotId ? researchSlots.find((s) => s.id === e.slotId && s.clientId === client.id) : undefined
     if (slot) videoNoById.set(e.videoId, slot.number)
+    if (slot?.topic.trim()) videoTitleById.set(e.videoId, slot.topic.trim())
   }
 
   // Saving or planning a real video asks the API for its AI breakdown (about a minute the first time).
@@ -2143,12 +2147,15 @@ export default function App() {
               formatById={formatById}
               onChangeIdeas={setIdeas}
               onDecide={decide}
-              onOpenPlan={openPlan}
+              // The Plans board's Open plan goes straight to the plan's storyboard (1 Dec 2026).
+              onOpenPlan={openStoryboard}
               onMakeVideo={makeVideo}
               onFindMore={() => setView('search')}
               onReview={() => openReview('shortlist')}
               inResearch={inResearch}
               videoNoById={videoNoById}
+              videoTitleById={videoTitleById}
+              researchVideos={researchSlots.filter((sl) => sl.clientId === client.id).map((sl) => ({ number: sl.number, title: sl.topic.trim() }))}
               onOpenResearch={() => setView('research')}
               focus={boardFocus}
               onFocusDone={clearBoardFocus}
@@ -2189,16 +2196,16 @@ export default function App() {
           )}
 
           {inClient && view === 'storyboardPick' && (
-            <CanvasPick
-              clientId={client.id}
-              clientName={client.name}
+            // Storyboard tab: pick a plan (1 Dec 2026). Replaces the canvas picker, which also listed workspaces.
+            <StoryboardPick
               plans={shownIdeas.filter((i) => i.clientId === client.id)}
               videoById={videoById}
               formatById={formatById}
+              playbackOf={(v) => (guidedRuntime ? (v.id === GUIDED_IDS.videoId ? '/demo-assets/source.mp4' : instagramPlayback(v)) : undefined)}
               onPick={openStoryboard}
-              onWorkspace={openWorkspace}
-              copy={{ title: t('shell.storyboardPick.title'), intro: t('shell.storyboardPick.intro') }}
-              hideCreate
+              slots={researchSlots.filter((sl) => sl.clientId === client.id)}
+              slotOfVideo={new Map(myResearch.filter((e) => e.slotId).map((e) => [e.videoId, e.slotId!]))}
+              onOpenResearch={() => setView('research')}
             />
           )}
 
@@ -2271,7 +2278,9 @@ export default function App() {
                   decide(id, { kind: 'approved' })
                   setCanvasContext((ctx) => ctx?.resource.id === id ? { ...ctx, readOnly: false } : ctx)
                 } : undefined}
-                onBack={() => setView('storyboardPick')}
+                // Back where it was opened from: the Plans board (its Open plan), else the storyboard's plan picker.
+                onBack={() => setView(planFrom === 'shortlist' ? 'shortlist' : 'storyboardPick')}
+                backLabel={planFrom === 'shortlist' ? undefined : t('grid.backStoryboards')}
                 referenceCover={videoById.get(ideas.find((i) => i.id === canvasContext.resource.id)?.videoId ?? '')?.thumbnail}
               />
             </Suspense>

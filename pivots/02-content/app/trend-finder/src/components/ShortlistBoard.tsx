@@ -66,6 +66,10 @@ interface Props {
   inResearch?: Set<string>;
   // Video id → which of the client's videos (1 to 12) it is filed under in Research.
   videoNoById?: Map<string, number>;
+  // The Research video's title, shown as the plan card's title when the plan is filed under one.
+  videoTitleById?: Map<string, string>;
+  // The client's videos as Research lists them; one with no plan yet gets a "No plan yet" card in Still planning.
+  researchVideos?: { number: number; title: string }[];
   onOpenResearch?: () => void;
   // Stage to scroll to when opened from a Home pipeline chip; cleared once done.
   focus?: IdeaStatus | null;
@@ -102,7 +106,22 @@ export function ShortlistBoard(p: Props) {
   const [linkError, setLinkError] = useState("");
   const [copied, setCopied] = useState(false);
 
-  const mine = p.ideas.filter((i) => i.clientId === p.client.id);
+  // One card per Research video (1 Dec 2026): when a video has more than one plan, only the one furthest along
+  // shows (approved, then waiting, then still planning). The others stay saved, just not on the board.
+  const RANK: Record<string, number> = { approved: 3, waiting: 2, saved: 1 };
+  const all = p.ideas.filter((i) => i.clientId === p.client.id);
+  const lead = new Map<number, SavedIdea>();
+  for (const i of all) {
+    const n = p.videoNoById?.get(i.videoId);
+    if (n === undefined) continue;
+    const held = lead.get(n);
+    if (!held || (RANK[i.status] ?? 0) > (RANK[held.status] ?? 0)) lead.set(n, i);
+  }
+  const mine = all.filter((i) => {
+    const n = p.videoNoById?.get(i.videoId);
+    return n === undefined || lead.get(n)?.id === i.id;
+  });
+  const noPlan = (p.researchVideos ?? []).filter((r) => !lead.has(r.number)).sort((a, b) => a.number - b.number);
   const signalsById = useProduction(p.client.id);
   const formatOf = (i: SavedIdea) =>
     p.formatById.get(p.videoById.get(i.videoId)?.formatId ?? "");
@@ -126,7 +145,8 @@ export function ShortlistBoard(p: Props) {
   const byDue = (a: SavedIdea, b: SavedIdea) => a.dueDate.localeCompare(b.dueDate);
   const inColumn = (c: Column) => mine.filter((i) => infos.get(i.id)?.column === c);
   const lists: Record<Column, SavedIdea[]> = {
-    planning: inColumn("planning").sort(byDue),
+    // In Research's order (Video 1, 2, …); plans not filed under a Research video follow, by due date.
+    planning: inColumn("planning").sort((a, b) => (p.videoNoById?.get(a.videoId) ?? 1e9) - (p.videoNoById?.get(b.videoId) ?? 1e9) || byDue(a, b)),
     waiting: inColumn("waiting").sort((a, b) => (a.sentAt ?? 0) - (b.sentAt ?? 0) || byDue(a, b)),
     // Every approved plan, whatever its production stage.
     approved: inColumn("approved").sort(byDue),
@@ -307,6 +327,7 @@ export function ShortlistBoard(p: Props) {
           video={v}
           format={p.formatById.get(v.formatId)}
           videoNo={p.videoNoById?.get(idea.videoId)}
+          title={p.videoTitleById?.get(idea.videoId)}
           column={info.column}
           targets={info.targets}
           onOpenPlan={() => p.onOpenPlan(idea.id)}
@@ -408,12 +429,33 @@ export function ShortlistBoard(p: Props) {
               <PlanColumn
                 key={c}
                 column={c}
-                count={lists[c].length}
+                count={lists[c].length + (c === "planning" ? noPlan.length : 0)}
                 canDrop={dragTargets ? dragTargets.includes(c) : null}
                 empty={empty[c]}
                 extra={extra[c]}
               >
-                {lists[c].length ? <ul className="board-list">{lists[c].map((i) => card(i))}</ul> : undefined}
+                {lists[c].length || (c === "planning" && noPlan.length) ? (
+                  <ul className="board-list">
+                    {lists[c].map((i) => card(i))}
+                    {c === "planning" && noPlan.map((r) => (
+                      <li key={`research-${r.number}`}>
+                        <div className="board-card plans-card plans-card-empty">
+                          <span className="plans-card-empty-frame" aria-hidden="true" />
+                          <div className="board-card-body">
+                            <span className="plans-card-videono">{t("plan.card.videoNo", { n: r.number })}</span>
+                            <strong className="plans-card-hook">{r.title}</strong>
+                            <span className="plans-card-handle">{t("plan.card.noPlan")}</span>
+                          </div>
+                          {p.onOpenResearch && (
+                            <div className="board-card-actions">
+                              <button type="button" className="btn btn-ghost btn-sm" onClick={p.onOpenResearch}>{t("plan.card.addInResearch")}</button>
+                            </div>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : undefined}
               </PlanColumn>
             ))}
           </div>
@@ -456,6 +498,7 @@ export function ShortlistBoard(p: Props) {
                     video={dragVideo}
                     format={formatOf(dragging)}
                     videoNo={p.videoNoById?.get(dragging.videoId)}
+                    title={p.videoTitleById?.get(dragging.videoId)}
                     cutSentBack={signalsById[dragging.id]?.cutSentBack}
                   />
                 </div>

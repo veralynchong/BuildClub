@@ -170,3 +170,12 @@
 :root[data-ui="altitude"] .plans-card .plans-card-cmp .cmp-to { font-size: var(--text-2xl); color: var(--fg); }
 :root[data-ui="altitude"] .plans-card .plans-card-cmp .cmp-arrow { font-size: var(--text-sm); color: var(--muted); }
 :root[data-ui="altitude"] .plans-card .plans-card-cmp .cmp-cap { font-size: var(--text-sm); font-weight: 400; color: var(--muted); white-space: nowrap; }
+/* "Video 1" as the same sky-blue pill with navy text as Research and the Storyboard picker (1 Dec 2026). */
+:root[data-ui="altitude"] .plans-card .plans-card-videono {
+  display: inline-flex; align-items: center; width: fit-content; justify-self: start; padding: 4px 10px; margin-bottom: 4px;
+  border-radius: 999px; background: var(--sky); color: var(--navy);
+  font: 600 var(--text-xs)/1.5 var(--font-sans); letter-spacing: normal; text-transform: none;
+}
+/* A Research video with no plan yet (1 Dec 2026): striped empty frame, title, "No plan yet", and Add in Research. */
+:root[data-ui="altitude"] .plans-card.plans-card-empty { cursor: default; }
+:root[data-ui="altitude"] .plans-card-empty-frame { grid-column: 1; grid-row: 1; align-self: start; aspect-ratio: 9 / 16; width: 100%; border-radius: var(--radius-xs); background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, color-mix(in srgb, var(--line) 60%, var(--surface-2)) 6px 7px); }

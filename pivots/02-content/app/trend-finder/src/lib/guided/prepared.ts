@@ -8,6 +8,7 @@ import { preparedAssets, preparedAt, preparedCacheFetchedAt, preparedFixtures, p
 import { tofuCase } from '../demo/tofuCase.ts'
 import { hasScore, outlierScore } from '../metrics.ts'
 import { genRequest } from '../canvas/graph.ts'
+import { demoShotEdit } from '../shotPrompt.ts'
 import type { CanvasDoc, Generation } from '../canvas/types.ts'
 import type { EditProject } from '../editor/types.ts'
 
@@ -200,6 +201,16 @@ export function createPreparedDataWithClock(local: Storage, _session: Storage, n
         if (body.version !== canvas.version) return json({ error: 'The canvas changed somewhere else. Reload it.', version: canvas.version, doc: canvas.doc }, 409)
         canvas.doc = copy(body.doc); for (const n of canvas.doc.nodes) if ((n.id === c.nodes.image || n.id === c.nodes.video) && n.data.prompt === preparedTutorialPrompt) delete n.data.prompt; canvas.doc.edges = canvas.doc.edges.map((edge) => copy(allowedEdge(edge,id,seed)!)); canvas.version++; persist(); return json({ version: canvas.version })
       }
+    }
+    // Prompt to edit one storyboard shot: the free demo rewrite, no provider. Nothing is saved here.
+    const shotEdit = /^shots\/(\d{1,3})\/edit$/.exec(action)
+    if (shotEdit && method === 'POST') {
+      const shots = state.ideas.find((i) => i.id === id)?.shots ?? []
+      const index = Number(shotEdit[1])
+      if (!object(body) || !exact(body, ['prompt', 'current']) || typeof body.prompt !== 'string' || !body.prompt.trim() || body.prompt.length > 500) return error('Type what to change in this shot.')
+      if (!shots[index]) return error('That shot doesn\'t exist.', 404)
+      const current = object(body.current) && typeof body.current.shot === 'string' ? { ...shots[index], shot: body.current.shot } : shots[index]
+      return json({ source: 'demo', index, fields: demoShotEdit(current, body.prompt) })
     }
     if (action === 'gen' && method === 'GET') return json(canvas.generations)
     if (action.startsWith('gen/') && method === 'GET') {

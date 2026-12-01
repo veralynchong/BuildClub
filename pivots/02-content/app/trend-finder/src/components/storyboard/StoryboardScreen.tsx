@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CanvasContext } from '../../lib/canvas/resource'
 import type { Budget, CanvasState, GenModel } from '../../lib/canvas/types'
 import { getBudget, getCanvas, getModels } from '../../lib/canvas/api'
-import { budgetLeft, priceLabel, priceOf } from '../../lib/canvas/graph'
-import { gridCells, gridGate, modelFor, patchShot, shotListRows, type GridCell } from '../../lib/shotGrid'
+import { priceLabel, priceOf } from '../../lib/canvas/graph'
+import { gridCells, gridGate, modelFor, patchShot, type GridCell } from '../../lib/shotGrid'
 import type { Shot } from '../../types'
 import { ff } from '../../lib/strings/freeform'
 import { t } from '../../lib/i18n'
 import { GridCard } from './GridCard'
-import { ShotListTable } from './ShotListTable'
+import { askShotEdit } from '../../lib/shotPrompt'
 import { RefinePopover } from './RefinePopover'
 import { useGridActions } from './useGridActions'
 import '../../styles/storyboard-grid.css'
@@ -22,41 +22,25 @@ interface Props {
   // Moves the plan to approved; absent when this person cannot approve.
   onApprove?: () => void
   onBack: () => void
+  // Where Back goes, when not the Plans board (e.g. the Storyboard tab's plan picker).
+  backLabel?: string
   // The reference video's cover, shown dimmed in shots that have no frame yet.
   referenceCover?: string
 }
 
-const COLS_KEY = 'remake.storyboard.cols'
-const COLS = [3, 4, 6] as const
-type Cols = (typeof COLS)[number]
+// Four frames a row; the per-row and Show filters were removed (1 Dec 2026).
+const COLS = 4
 
-function readCols(): Cols {
-  try {
-    const n = Number(localStorage.getItem(COLS_KEY))
-    return COLS.find((c) => c === n) ?? 4
-  } catch {
-    return 4
-  }
-}
-
-function saveCols(n: Cols): void {
-  try {
-    localStorage.setItem(COLS_KEY, String(n))
-  } catch {
-    /* blocked storage: the choice just won't persist */
-  }
-}
-
-export default function StoryboardScreen({ context, onShotsChange, onOpenCanvas, onOpenEditor, onApprove, onBack, referenceCover }: Props) {
+export default function StoryboardScreen({ context, onShotsChange, onOpenCanvas, onOpenEditor, onApprove, onBack, backLabel, referenceCover }: Props) {
   const [state, setState] = useState<CanvasState | null>(null)
   const [models, setModels] = useState<GenModel[]>([])
-  const [budget, setBudget] = useState<Budget | null>(null)
+  const [, setBudget] = useState<Budget | null>(null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
-  const [tab, setTab] = useState<'board' | 'list'>('board')
-  const [cols, setCols] = useState<Cols>(readCols)
-  const [show, setShow] = useState({ action: true, line: true, camera: true })
   const [selected, setSelected] = useState<number | null>(null)
+  // Each shot's versions from prompt edits (v1 is the shot as it was), by shot index, and which one is showing.
+  // Kept for this visit only; the showing version is what the plan saves.
+  const [versions, setVersions] = useState<Record<number, { list: Shot[]; at: number }>>({})
   const [refine, setRefine] = useState<{ index: number; anchor: DOMRect } | null>(null)
   const { resource, readOnly } = context
   const gate = gridGate(readOnly, !!onApprove)
@@ -95,7 +79,6 @@ export default function StoryboardScreen({ context, onShotsChange, onOpenCanvas,
     )
   }
 
-  const left = budgetLeft(budget, 'image')
   const modelOf = (cell: GridCell): GenModel | undefined => modelFor(models, state.doc.nodes.find((n) => n.id === cell.nodeId)?.data.model)
   const priceFor = (cell: GridCell): string => {
     const model = modelOf(cell)
@@ -116,48 +99,41 @@ export default function StoryboardScreen({ context, onShotsChange, onOpenCanvas,
     const model = modelOf(cell)
     if (model) void actions.regenerate(cell, model, actions.quotedUsd(cell.nodeId, model) ?? priceOf(model, undefined), fromPopover)
   }
-  const toggle = (k: keyof typeof show) => setShow((v) => ({ ...v, [k]: !v[k] }))
+  const ideaId = resource.kind === 'legacy-plan' ? resource.id : null
+  const ask = async (index: number, prompt: string) => {
+    if (!ideaId) throw new Error(t('grid.ask.unavailable'))
+    const old = context.shots[index]
+    const fields = await askShotEdit(ideaId, index, prompt, old)
+    const next = { ...old, ...fields }
+    setVersions((v) => {
+      const list = v[index] ? v[index].list.slice(0, v[index].at + 1) : [old]
+      return { ...v, [index]: { list: [...list, next], at: list.length } }
+    })
+    onShotsChange(context.shots.map((s, i) => (i === index ? next : s)))
+  }
+  const stepVersion = (index: number, dir: -1 | 1) => {
+    const v = versions[index]
+    const at = v ? v.at + dir : -1
+    if (!v || at < 0 || at >= v.list.length) return
+    setVersions((all) => ({ ...all, [index]: { ...v, at } }))
+    onShotsChange(context.shots.map((s, i) => (i === index ? v.list[at] : s)))
+  }
 
   return (
     <section className="sg">
       <header className="sg-top">
-        <button className="btn btn-ghost btn-sm" onClick={onBack}>← {t('grid.back')}</button>
+        {/* Back as a small text link above the title, like the plan page (1 Dec 2026). */}
+        <div className="sg-back-row"><button type="button" className="link-btn sg-back" onClick={onBack}>← {backLabel ?? t('grid.back')}</button></div>
         <h1>{context.title}</h1>
         <div className="sg-bar">
-          {left !== null && <span className="sg-budget">{t('grid.budget', { usd: left.toFixed(2) })}</span>}
+          {/* "Budget left" and "Generate all frames" were removed (1 Dec 2026). */}
           {onOpenCanvas && <button className="btn btn-ghost btn-sm" onClick={onOpenCanvas}>{t('grid.canvas')}</button>}
           <button className="btn btn-primary btn-sm" disabled={!gate.next} onClick={onOpenEditor}>{t('grid.next')}</button>
         </div>
       </header>
-      {gate.notice && (
-        <p className="sg-notice" role="status">
-          {t('grid.readOnly')}
-          {gate.approve && <button className="btn btn-primary btn-sm" onClick={onApprove}>{t('grid.approve')}</button>}
-        </p>
-      )}
+      {/* The approve bar and the Storyboard / Shot list switch were removed (1 Dec 2026): the page is the grid only. */}
       {actions.note && <p className="sg-note" role="alert">{actions.note} <button className="btn btn-ghost btn-sm" onClick={actions.clearNote}>{t('grid.close')}</button></p>}
-      <div className="sg-tools">
-        <div className="sg-seg" role="tablist">
-          {(['board', 'list'] as const).map((k) => (
-            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t(k === 'board' ? 'grid.tab.board' : 'grid.tab.list')}</button>
-          ))}
-        </div>
-        <div className="sg-bar">
-          <span className="sg-muted">{t('grid.cols')}</span>
-          <div className="sg-seg">
-            {COLS.map((n) => <button key={n} className={cols === n ? 'on' : ''} aria-pressed={cols === n} onClick={() => { setCols(n); saveCols(n) }}>{n}</button>)}
-          </div>
-          <span className="sg-muted">{t('grid.show')}</span>
-          <div className="sg-seg">
-            {(['action', 'line', 'camera'] as const).map((k) => (
-              <button key={k} className={show[k] ? 'on' : ''} aria-pressed={show[k]} onClick={() => toggle(k)}>{t(`grid.show.${k}`)}</button>
-            ))}
-          </div>
-        </div>
-        <span className="sg-muted">{t('grid.shots', { n: cells.length })}</span>
-      </div>
-      {tab === 'board' ? (
-        <div className="sg-grid" role="tabpanel" style={{ ['--n' as string]: cols }}>
+        <div className="sg-grid" style={{ ['--n' as string]: COLS }}>
           {cells.map((cell) => (
             <GridCard
               key={cell.shot.id ?? cell.index}
@@ -166,26 +142,18 @@ export default function StoryboardScreen({ context, onShotsChange, onOpenCanvas,
               ideaId={resource.kind === 'legacy-plan' ? resource.id : null}
               selected={selected === cell.index}
               readOnly={readOnly}
-              showAction={show.action}
-              showLine={show.line}
-              showCamera={show.camera}
               price={priceFor(cell)}
               busy={actions.busy(cell.nodeId)}
               onSelect={() => setSelected(cell.index)}
               onRefine={(anchor) => { setSelected(cell.index); setRefine({ index: cell.index, anchor }) }}
               onRegenerate={() => regenerate(cell)}
               onStep={(dir) => void actions.step(cell, dir)}
+              onAsk={(prompt) => ask(cell.index, prompt)}
+              shotVersion={{ at: (versions[cell.index]?.at ?? 0) + 1, total: versions[cell.index]?.list.length ?? 1 }}
+              onShotStep={(dir) => stepVersion(cell.index, dir)}
             />
           ))}
         </div>
-      ) : (
-        <ShotListTable
-          rows={shotListRows(cells)}
-          ideaId={resource.kind === 'legacy-plan' ? resource.id : null}
-          status={readOnly ? 'saved' : 'approved'}
-          shots={context.shots}
-        />
-      )}
       {refining && refine && (
         <RefinePopover
           key={refining.shot.id ?? refining.index}
