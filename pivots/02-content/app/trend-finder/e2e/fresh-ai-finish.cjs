@@ -294,7 +294,7 @@ async function main() {
     await page.screenshot({path: path.join(out, 'canvas-history-42-prepared-generations.png')});
     await page.getByRole('button', {name: /History/}).click(); pass('true Canvas overview and 42-entry History; generation completed earlier');
     stage = 'native Editor 21-shot edit'; save(); await plans();
-    await page.getByRole('button', {name: 'Make the video', exact: true}).click(); await page.locator('.cv-ed').waitFor();
+    await page.getByRole('button', {name: 'Make the video', exact: true}).click(); await page.getByRole('button', {name: 'Next: edit video →', exact: true}).click(); await page.locator('.cv-ed').waitFor();
     let edit = await read(PREFIX + '/edit'); result.reentry = editorMode(edit.project, manifest, segments, sources);
     if (result.reentry === 'empty') {
       for (let i = 0; i < 21; i++) {

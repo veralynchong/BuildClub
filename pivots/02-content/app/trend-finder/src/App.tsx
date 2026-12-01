@@ -2143,7 +2143,8 @@ export default function App() {
               onChangeIdeas={setIdeas}
               onDecide={decide}
               onOpenPlan={openPlan}
-              onMakeVideo={makeVideo}
+              // An approved plan goes to its storyboard first (frames, then the shoot); Video edit comes after the footage
+              onMakeVideo={openStoryboard}
               onFindMore={() => setView('search')}
               onReview={() => openReview('shortlist')}
               inResearch={inResearch}
