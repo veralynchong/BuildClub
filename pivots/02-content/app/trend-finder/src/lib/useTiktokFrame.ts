@@ -36,7 +36,7 @@ export function useTiktokFrame(frame: HTMLIFrameElement | null, opts: { initialM
         setReady(true)
         cb.current.onReady?.()
       } else if (m.type === 'onMute' && typeof m.value === 'boolean') setMuted(m.value)
-      else if (isPlayerError(m)) fail()
+      else if (isPlayerError(m) && !readyRef.current) fail()  // an error after the player was ready must not swap a playing video for the fallback
     }
     window.addEventListener('message', onMessage)
     // The 6 s clock starts at mount for an eager iframe (so a load that never fires still falls back), or at the iframe's

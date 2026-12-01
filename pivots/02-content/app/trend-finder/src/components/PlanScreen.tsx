@@ -18,7 +18,8 @@ import { CutPanel } from './CutPanel'
 import { PublishPanel } from './publish/PublishPanel'
 import { newShotId } from '../lib/storyboard'
 import { t } from '../lib/i18n'
-import { videoTitle } from '../lib/videoTitle'
+import { videoDisplayTitle } from '../lib/videoTitle'
+import { stageStates } from '../lib/breakdownStages'
 
 interface Props {
   live?: boolean
@@ -160,20 +161,23 @@ export function PlanScreen(p: Props) {
             </button>
             {/* The stage's header: the video's title, its account, then followers → views */}
             <div className="plan-stage-head">
-              <h2 className="plan-stage-title">{videoTitle(video.hook)}</h2>
+              <h2 className="plan-stage-title">{videoDisplayTitle(video)}</h2>
               <span className="plan-stage-handle">{video.handle}</span>
-              <span className="best-compare tile-cmp plan-stage-cmp">
-                <span className="cmp-num cmp-from">{cmp.base > 0 ? compact(cmp.base) : '–'}</span>
-                <span className="cmp-arrow" aria-hidden="true">→</span>
-                <span className="cmp-num cmp-to">{compact(video.views)}</span>
-                <span className="cmp-cap">{cmp.followers ? t('find.res.cmpFollowers') : t('find.res.cmpUsual')}</span>
-                <span />
-                <span className="cmp-cap">{t('find.tile.cmpViews')}</span>
-              </span>
+              {(cmp.base > 0 || video.views > 0) && (
+                <span className="best-compare tile-cmp plan-stage-cmp">
+                  <span className="cmp-num cmp-from">{cmp.base > 0 ? compact(cmp.base) : '–'}</span>
+                  <span className="cmp-arrow" aria-hidden="true">→</span>
+                  <span className="cmp-num cmp-to">{compact(video.views)}</span>
+                  <span className="cmp-cap">{cmp.followers ? t('find.res.cmpFollowers') : t('find.res.cmpUsual')}</span>
+                  <span />
+                  <span className="cmp-cap">{t('find.tile.cmpViews')}</span>
+                </span>
+              )}
             </div>
           </div>
           <div className="plan-stage-video">
-            <BestVideo key={video.id} localPlayback={p.localPlayback} video={video} control={playerControl} />
+            {/* A plan added by link has no cover: fall back to a frame of the downloaded reference video */}
+            <BestVideo key={video.id} localPlayback={p.localPlayback} video={video.thumbnail ? video : { ...video, thumbnail: `/api/ideas/${encodeURIComponent(idea.id)}/reference-frame?t=0.5` }} control={playerControl} />
           </div>
           {/* Under the video: the link to watch the original */}
           <div className="tile-body plan-ref-info">
@@ -211,9 +215,21 @@ export function PlanScreen(p: Props) {
               const said = format.why.first3s
               const busy = said.startsWith(t('shell.breakdown.progress', { step: '' }).replace(/[:：]\s*…$/, ''))
               const failed = said.startsWith(t('shell.breakdown.failed'))
+              if (busy) {
+                return (
+                  <ol className="breakdown-stages small" role="status" aria-label={said}>
+                    {stageStates(said).map(({ stage, state }) => (
+                      <li key={stage} className={`breakdown-stage is-${state}`} aria-current={state === 'working' ? 'step' : undefined}>
+                        <span className="breakdown-stage-mark" aria-hidden="true">{state === 'done' ? '✓' : state === 'working' ? '…' : '·'}</span>
+                        {t(`shell.breakdown.stage.${stage}` as const)}
+                      </li>
+                    ))}
+                  </ol>
+                )
+              }
               return (
                 <p className={`small ${failed ? 'error' : 'muted'}`} role="status">
-                  {busy || failed ? said : t('plan.screen.noBreakdown')}
+                  {failed ? said : t('plan.screen.noBreakdown')}
                 </p>
               )
             })()}

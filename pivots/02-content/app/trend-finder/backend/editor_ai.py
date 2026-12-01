@@ -1,5 +1,5 @@
 """The editor's writing helpers: a hook check, tighter speech captions, a title with post caption and hashtags, and the
-client's review notes turned into edit tasks. Each one proposes; a person accepts, and nothing here changes the edit.
+client's review notes turned into edit tasks, and a chat sentence turned into fixed timeline ops. Each one proposes; a person accepts, and nothing here changes the edit.
 
 Claude (assist.CHEAP_MODEL, one call per request) when ANTHROPIC_API_KEY is set and REMAKE_DEMO is not 1, counted
 against the daily Claude budget; otherwise rules that need no model. Every answer says which one made it
@@ -48,6 +48,10 @@ BAD_BODY = "Send the captions and on-screen text of the edit."
 BAD_PRESET = "Pick TikTok, Reels or Shorts."
 NO_TASK = "That note has no task yet."
 BAD_DONE = "Send done as true or false."
+BAD_MESSAGE = "Send a message of 1 to 500 characters."
+CHAT_MAX, CHAT_OPS, CHAT_REPLY = 500, 5, 200
+CAN_DO = ("I can't do that yet. I can make the first cut, remove pauses, add captions, remove a clip, move a clip, "
+          "or fit the video to a length.")
 
 Source = Literal["ai", "rules"]
 
@@ -104,6 +108,19 @@ class TasksOut(BaseModel):
     tasks: list[TaskOut]
 
 
+class ChatOp(BaseModel):
+    op: Literal["first_cut", "remove_pauses", "add_captions", "remove_clip", "move_clip", "fit_length"]
+    index: Optional[int] = None
+    from_: Optional[int] = None
+    to: Optional[int] = None
+    seconds: Optional[float] = None
+
+
+class ChatOut(BaseModel):
+    reply: str
+    ops: list[ChatOp]
+
+
 hook_system = """You judge the first three seconds of a short vertical video made for a small business. You get the
 speech captions and on-screen text that appear in those seconds (with start times), the hook the plan picked, and the
 plan's shot lines in order. Score the hook 1 (viewers scroll past) to 5 (stops the scroll). Give a verdict of one
@@ -124,6 +141,14 @@ concrete edit task for the video editor. type is one of: swap_take (use another 
 a clip), caption (change on-screen or caption text), music (music or sound level), other. target says where, such as
 "Shot 2" or "0:07". action is one imperative sentence the editor can do. Return one task per note, with the note's
 commentId. Write Australian English."""
+
+chat_system = """You turn one sentence from a video editor's user into timeline operations. Allowed ops, and nothing else:
+first_cut (build the first rough cut from the takes), remove_pauses (cut silences and filler words), add_captions
+(add speech captions), remove_clip (needs index, the 1-based clip position), move_clip (needs from_ and to, 1-based
+positions), fit_length (needs seconds, the total length wanted, at most 180). Use the clips summary for positions.
+Return at most 5 ops in the order to run them. If the sentence asks for anything else, return ops [] and a reply that
+says you can't do that yet and lists what you can do. The reply is one plain English sentence of at most 200
+characters saying what was done, in the past tense, e.g. "Built a first cut from your takes." No emoji."""
 
 
 # ---- shared helpers ----
@@ -314,6 +339,92 @@ def check_tasks(out: TasksOut, notes: list[dict]) -> list[dict]:
     return tasks
 
 
+# ---- 5. chat -> timeline ops ----
+
+NUM = r"(\d+(?:\.\d+)?)"
+SECS = r"\s*(?:s|secs?|seconds?)\b"
+# A first cut needs a verb before it ("make the first cut"), or the sentence starts with it: "the first cut is too long, make it
+# under 20 seconds" is about length. Captions asked to go away are not asked for.
+FIRST_CUT = r"^\s*(?:first|rough) cut\b|\b(?:make|do|create|give|start|build|run|get)\s+(?:me\s+)?(?:the\s+|a\s+|my\s+)?(?:first|rough) cut|auto[- ]?edit|edit it for me|make the edit"
+NO_CAPTIONS = "".join(f"(?<!{v} )(?<!{v} the )" for v in ("remove", "delete", "hide", "turn off", "disable"))
+CHAT_RULES = (
+    (re.compile(FIRST_CUT), lambda m: ChatOp(op="first_cut"), "built the first cut from your takes"),
+    (re.compile(r"pause|silence|filler|\bums?\b"), lambda m: ChatOp(op="remove_pauses"), "removed the pauses"),
+    (re.compile(NO_CAPTIONS + r"(?:caption|subtitle)"), lambda m: ChatOp(op="add_captions"), "added captions"),
+    (re.compile(rf"(?:under|shorter than|less than|max(?:imum)?(?: of)?)\s+{NUM}{SECS}|{NUM}{SECS}\s+long|(?:trim|cut|shorten)\s+(?:it |the video )?to\s+{NUM}{SECS}|make it\s+{NUM}{SECS}"),
+     lambda m: ChatOp(op="fit_length", seconds=float(next(g for g in m.groups() if g))), "fitted the video to {seconds:g} seconds"),
+    (re.compile(r"(?:remove|delete)\s+(?:the\s+)?clip\s+(\d+)(?!\d|\.\d)"), lambda m: ChatOp(op="remove_clip", index=int(m.group(1))), "removed clip {index}"),
+    (re.compile(r"move\s+(?:the\s+)?clip\s+(\d+)\s+to\s+(?:position\s+)?(\d+)(?!\d|\.\d)"),
+     lambda m: ChatOp(op="move_clip", from_=int(m.group(1)), to=int(m.group(2))), "moved clip {from_} to position {to}"),
+)
+
+
+def chat_rules(message: str) -> ChatOut:
+    """Keyword rules, ops in the order they appear in the message. A whole-video op said twice is one op."""
+    found, seen = [], set()
+    for pattern, make, said in CHAT_RULES:
+        for m in pattern.finditer(message.lower()):
+            op = make(m)
+            if op.op in ("first_cut", "remove_pauses", "add_captions"):
+                if op.op in seen:
+                    continue
+                seen.add(op.op)
+            found.append((m.start(), op, said.format(**op.model_dump())))
+    found.sort(key=lambda x: x[0])
+    if not found:
+        return ChatOut(reply=CAN_DO, ops=[])
+    said = [x[2] for x in found]
+    return ChatOut(reply=(said[0][0].upper() + said[0][1:] + "".join(f", then {x}" for x in said[1:]) + ".")[:CHAT_REPLY], ops=[x[1] for x in found])
+
+
+def clips_word(n: int) -> str:
+    return "the timeline is empty" if n == 0 else f"the timeline has {n} clip{'' if n == 1 else 's'}"
+
+
+def check_chat(out: ChatOut, n: int) -> dict:
+    """The fixed op list: bad indexes and lengths dropped, at most CHAT_OPS. The reply says what was dropped."""
+    ok = lambda i: isinstance(i, int) and 1 <= i <= n
+    ops, said = [], []
+
+    def bad_index(*idx):
+        for i in idx:
+            if i is not None and not ok(i):
+                said.append(f"There is no clip {i} — {clips_word(n)}.")
+                return
+
+    for o in out.ops:
+        if o.op in ("first_cut", "remove_pauses", "add_captions"):
+            ops.append({"op": o.op})
+        elif o.op == "remove_clip":
+            if ok(o.index):
+                ops.append({"op": "remove_clip", "index": o.index})
+            else:
+                bad_index(o.index)
+        elif o.op == "move_clip":
+            if ok(o.from_) and ok(o.to) and o.from_ != o.to:
+                ops.append({"op": "move_clip", "from": o.from_, "to": o.to})
+            elif ok(o.from_) and o.from_ == o.to:
+                said.append(f"Clip {o.from_} is already at position {o.to}.")
+            else:
+                bad_index(o.from_, o.to)
+        elif o.op == "fit_length":
+            if o.seconds is not None and math.isfinite(o.seconds) and 0 < o.seconds <= editing.MAX_TOTAL_S:
+                ops.append({"op": "fit_length", "seconds": o.seconds})
+            else:
+                said.append(f"Pick a length between 1 and {editing.MAX_TOTAL_S} seconds.")
+    ops = ops[:CHAT_OPS]
+    note = " ".join(dict.fromkeys(said))
+    reply = clean(out.reply, CHAT_REPLY)
+    if note and not ops:
+        reply = clean(note, CHAT_REPLY)
+    elif note:
+        room = CHAT_REPLY - len(note) - 1
+        reply = f"{clean(reply, room)} {note}".strip() if room > 20 else clean(note, CHAT_REPLY)
+    elif not ops:
+        reply = reply or CAN_DO
+    return {"reply": reply, "ops": ops}
+
+
 # ---- routes ----
 
 def make_router(db, load, budget: Callable[[str, float], Optional[JSONResponse]]) -> APIRouter:
@@ -374,6 +485,28 @@ def make_router(db, load, budget: Callable[[str, float], Optional[JSONResponse]]
         payload = {"hook": ctx["hook"], "shotLines": ctx["shotLines"], "firstThreeSeconds": {"captions": window(captions), "onScreenText": window(texts)},
                    "firstWordAt": captions[0]["start"] if captions else None}
         result, source, bad = ai_call(HookOut, hook_system, payload, "hook", check_hook)
+        return bad or {"source": source, **result}
+
+    @router.post("/api/ideas/{idea_id}/edit/ai/chat")
+    async def chat(idea_id: str, request: Request):
+        _, refused = gate(idea_id)
+        if refused:
+            return refused
+        body = await body_of(request)
+        message = body.get("message")
+        message = message.strip() if isinstance(message, str) else ""
+        if not message or len(message) > CHAT_MAX:
+            return error(422, BAD_MESSAGE)
+        project = body.get("project") if isinstance(body.get("project"), dict) else {}
+        raw = project.get("clips") if isinstance(project.get("clips"), list) else []
+        clips = [{"index": i + 1, "shotId": c.get("shotId") if isinstance(c.get("shotId"), str) else None,
+                  "seconds": round(num(c.get("seconds")) or 0, 2)} for i, c in enumerate(raw[:editing.MAX_CLIPS]) if isinstance(c, dict)]
+        if not storyboard.use_claude():
+            return {"source": "rules", **check_chat(chat_rules(message), len(clips))}
+        payload = {"message": message, "clips": clips, "totalSeconds": round(num(project.get("totalSeconds")) or 0, 2)}
+        result, source, bad = ai_call(ChatOut, chat_system, payload, "chat", lambda out: check_chat(out, len(clips)))
+        if bad is not None and bad.status_code == 502:  # the AI call failed (a budget refusal stays a 429): the demo still gets an answer
+            return {"source": "rules", **check_chat(chat_rules(message), len(clips))}
         return bad or {"source": source, **result}
 
     @router.post("/api/ideas/{idea_id}/edit/ai/rewrite-captions")

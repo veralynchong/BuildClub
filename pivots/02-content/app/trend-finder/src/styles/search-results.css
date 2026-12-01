@@ -165,7 +165,6 @@
   border-radius: var(--radius); overflow: hidden; cursor: pointer; isolation: isolate;
 }
 .best-video-fail .thumb { position: absolute; inset: 0; max-width: none; height: 100%; aspect-ratio: auto; border-radius: inherit; }
-.best-video-fail .thumb-hook { display: none; }
 .best-fail-link {
   position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 2; white-space: nowrap;
   padding: 8px 14px; border-radius: var(--radius-pill); font-size: 13px; font-weight: 600; text-decoration: none;

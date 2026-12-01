@@ -27,8 +27,8 @@ test('fetchedWhen pairs the relative and the absolute time, and is null without 
   assert.equal(n.fetchedWhen(undefined, NOW), null)
 })
 
-test('scoreFormula writes views ÷ followers with the real numbers', () => {
-  assert.equal(n.scoreFormula(vid()), 'Views ÷ followers: 2.9M ÷ 3,109 = 933×')
+test('scoreFormula writes views per follower with the real numbers', () => {
+  assert.equal(n.scoreFormula(vid()), 'Views per follower: 2.9M ÷ 3,109 = 933×')
 })
 
 test('scoreFormula uses the account\'s usual views when there are no followers', () => {

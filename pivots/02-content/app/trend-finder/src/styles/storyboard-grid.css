@@ -32,9 +32,12 @@
 .sg-card:hover .sg-hover, .sg-sel .sg-hover, .sg-hover:focus-within { opacity: 1; }
 .sg-hover button { border: 0; border-radius: var(--radius-pill); padding: 3px 9px; font-size: 11.5px; font-weight: 600; background: rgb(255 255 255 / 0.92); color: var(--ink); cursor: pointer; }
 .sg-hover button:disabled { opacity: 0.5; cursor: not-allowed; }
-.sg-ver { display: flex; align-items: center; font: 500 11px var(--font-mono); color: var(--muted); }
+.sg-ver { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; font: 500 11px var(--font-mono); color: var(--muted); }
 .sg-ver button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; }
 .sg-ver button:disabled { opacity: 0.35; cursor: default; }
+.sg-act { display: flex; gap: 4px; }
+.sg-act button { border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 2px 9px; font: 600 11.5px var(--font-sans); background: var(--surface); color: var(--ink); cursor: pointer; }
+.sg-act button:disabled { opacity: 0.5; cursor: not-allowed; }
 .sg-fld { display: flex; flex-direction: column; gap: 1px; }
 .sg-fld label { font: 500 10.5px var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .sg-fld p { margin: 0; font-size: 13px; line-height: 1.4; }
@@ -119,6 +122,8 @@
 :root[data-ui="altitude"] .sg-t { background: rgb(7 11 36 / 0.6); padding: 1px 8px; }
 :root[data-ui="altitude"] .sg-hover button { min-height: 28px; padding: 0 12px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg); font: 500 12px/1 var(--font-sans); }
 :root[data-ui="altitude"] .sg-hover button:hover:not(:disabled) { background: color-mix(in srgb, var(--sky) 20%, var(--surface)); border-color: var(--sky); }
+:root[data-ui="altitude"] .sg-act button { min-height: 28px; padding: 0 12px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg); font: 500 12px/1 var(--font-sans); }
+:root[data-ui="altitude"] .sg-act button:hover:not(:disabled) { background: color-mix(in srgb, var(--sky) 20%, var(--surface)); border-color: var(--sky); }
 :root[data-ui="altitude"] .sg-fld { gap: 2px; }
 :root[data-ui="altitude"] .sg-fld label { font: 500 10.5px/16px var(--font-mono); letter-spacing: .08em; color: var(--muted); }
 :root[data-ui="altitude"] .sg-fld p { font-size: 14px; line-height: 1.45; }
@@ -144,3 +149,8 @@
   :root[data-ui="altitude"] .shell-main:has(.sg) { background-image: none; }
   :root[data-ui="altitude"] .sg-listwrap { padding: 0; border: 0; }
 }
+/* "New version…" is the main entry to the AI prompt popover; Regenerate beside it is the quieter one. */
+.sg-act button[data-refine] { background: var(--navy); color: var(--on-navy); border-color: var(--navy); }
+.sg-act button:not([data-refine]) { background: transparent; color: var(--muted); font-weight: 500; }
+:root[data-ui="altitude"] .sg-act button[data-refine] { background: var(--navy); color: var(--on-navy); border-color: var(--navy); }
+:root[data-ui="altitude"] .sg-act button:not([data-refine]) { background: transparent; color: var(--muted); }

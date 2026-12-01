@@ -2,6 +2,7 @@ import type { Client, Format, SavedIdea, Video } from '../types'
 import { Logo } from './Logo'
 import { useApp, useManagerName } from '../lib/appContext'
 import { plural } from '../lib/metrics'
+import { progressLabel } from '../lib/research.ts'
 import { ProgressRing } from './ProgressRing'
 import { Thumb } from './Thumb'
 
@@ -23,7 +24,7 @@ export function ClientPortal(p: Props) {
   const mine = p.ideas.filter((i) => i.clientId === p.client.id)
   const approved = mine.filter((i) => i.status === 'approved').sort((a, b) => a.dueDate.localeCompare(b.dueDate))
   const waiting = mine.filter((i) => i.status === 'waiting').sort((a, b) => (a.sentAt ?? 0) - (b.sentAt ?? 0))
-  const progress = Math.min(approved.length / p.client.monthlyTarget, 1) * 100
+  const progress = Math.min(approved.length / Math.max(p.client.monthlyTarget, 1), 1) * 100
 
   const card = (idea: SavedIdea) => {
     const v = p.videoById.get(idea.videoId)
@@ -98,7 +99,7 @@ export function ClientPortal(p: Props) {
               <ProgressRing value={progress} size={56} stroke={6} />
               <div className="target-text">
                 <span className="target-num">
-                  {approved.length} <span className="muted">of {p.client.monthlyTarget}</span>
+                  {approved.length} <span className="muted">{progressLabel(approved.length, p.client.monthlyTarget)}</span>
                 </span>
                 <span className="small muted">videos approved this month</span>
               </div>

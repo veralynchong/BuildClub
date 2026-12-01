@@ -5,7 +5,7 @@ export type IconName =
   | 'back' | 'play' | 'pause' | 'toStart' | 'toEnd' | 'stepBack' | 'stepFwd' | 'loop' | 'volume' | 'volumeOff'
   | 'eye' | 'eyeOff' | 'magnet' | 'fullscreen' | 'zoomIn' | 'zoomOut' | 'fit' | 'upload' | 'film' | 'sparkles'
   | 'text' | 'captions' | 'mic' | 'music' | 'brand' | 'speed' | 'scissors' | 'trash' | 'undo' | 'redo' | 'export'
-  | 'check' | 'alert' | 'safe' | 'chevronDown'
+  | 'check' | 'alert' | 'safe' | 'chevronDown' | 'grid' | 'transcript' | 'send'
 
 const PATHS: Record<IconName, ReactNode> = {
   back: <path d="M10 3.5 5.5 8l4.5 4.5" />,
@@ -43,6 +43,9 @@ const PATHS: Record<IconName, ReactNode> = {
   alert: <><path d="M8 2 14.5 13.5h-13z" /><path d="M8 6.5v3M8 11.5v.01" /></>,
   safe: <><rect x="3.5" y="1.5" width="9" height="13" rx="1.5" /><path d="M5.5 4h5M5.5 12h5" strokeDasharray="1.5 1.5" /></>,
   chevronDown: <path d="m4 6 4 4 4-4" />,
+  grid: <><rect x="2" y="2" width="5" height="5" rx="1" /><rect x="9" y="2" width="5" height="5" rx="1" /><rect x="2" y="9" width="5" height="5" rx="1" /><rect x="9" y="9" width="5" height="5" rx="1" /></>,
+  transcript: <><rect x="2.5" y="1.5" width="11" height="13" rx="1.5" /><path d="M5 5h6M5 8h6M5 11h3.5" /></>,
+  send: <><path d="M14 2 7 9" /><path d="M14 2 9.5 14 7 9 2 6.5z" /></>,
 }
 
 export function Icon({ name, size = 16, ...rest }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {
