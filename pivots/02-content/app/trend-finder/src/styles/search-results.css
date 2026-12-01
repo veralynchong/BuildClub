@@ -501,3 +501,10 @@
 .tile-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; min-width: 0; border-top: 1px solid var(--line); margin-top: 8px; padding-top: 12px; }
 .tile-foot .tile-meta { min-width: 0; flex: 0 1 auto; }
 .tile-foot .tile-link { flex: none; margin-top: 0; }
+
+/* Font sizes matched to the reference build (1 Dec 2026), sizes only: card title 14px, usual → views 16 / 24px,
+   arrow 14px. Weights, colours and layout are unchanged. */
+:root[data-ui="altitude"] .tile-hook { font-size: var(--text-ms); }
+:root[data-ui="altitude"] .tile-cmp .cmp-from { font-size: var(--text-body); }
+:root[data-ui="altitude"] .tile-cmp .cmp-to { font-size: var(--text-2xl); }
+:root[data-ui="altitude"] .tile-cmp .cmp-arrow { font-size: var(--text-ms); }

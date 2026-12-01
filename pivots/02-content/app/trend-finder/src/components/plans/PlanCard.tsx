@@ -1,6 +1,6 @@
 import { useDraggable } from "@dnd-kit/core";
 import type { Format, SavedIdea, Video } from "../../types";
-import { compareOf, compact, platformName } from "../../lib/metrics";
+import { compareOf, compact } from "../../lib/metrics";
 import { Thumb } from "../Thumb";
 import { useManagerName } from "../../lib/appContext";
 import { lastSentBack } from "../../lib/memory";
@@ -14,12 +14,13 @@ const keep = { onMouseDown: stop, onTouchStart: stop, onKeyDown: stop };
 
 const truncate = (s: string, max = 80) => (s.length > max ? `${s.slice(0, max).trimEnd()}…` : s);
 
-// What a plan card shows: the same as a Find ideas tile (cover, the video's topic, the account, followers → views),
+// What a plan card shows: the cover, which client video it is for, the title, the account and usual views → views,
 // plus the manager's sent-back reason for the plan or the finished video. Shared by the card and its drag copy.
 export function PlanCardBody({
   idea,
   video: v,
   cutSentBack,
+  videoNo,
 }: {
   idea: SavedIdea;
   video: Video;
@@ -27,7 +28,7 @@ export function PlanCardBody({
   format?: Format;
   // The approver sent the finished video back and it has not been re-sent yet.
   cutSentBack?: { reason: string };
-  // Which of the client's videos this plan is for, from Research. Kept for callers; the "Video 1" tag was removed 1 Dec 2026.
+  // Which of the client's videos this plan is for, from Research: shown as "VIDEO 1" above the title.
   videoNo?: number;
 }) {
   const manager = useManagerName();
@@ -39,24 +40,18 @@ export function PlanCardBody({
     <>
       <Thumb video={v} />
       <div className="board-card-body">
-        {/* Same text order as the Find ideas card (1 Dec 2026): one-line serif title, usual → views, then a ruled
-            row with the account on the left and the Watch link on the right. */}
-        <strong className="plans-card-hook tile-hook" title={videoDisplayTitle(v)}>{videoDisplayTitle(v)}</strong>
-        <span className="best-compare tile-cmp">
+        {/* Compact board card (1 Dec 2026): which client video it is for, the title on up to two lines, the
+            account, then usual views → views. */}
+        {videoNo !== undefined && <span className="plans-card-videono">{t("plan.card.videoNo", { n: videoNo })}</span>}
+        <strong className="plans-card-hook" title={videoDisplayTitle(v)}>{videoDisplayTitle(v)}</strong>
+        <span className="plans-card-handle">{v.handle}</span>
+        <span className="plans-card-cmp tile-cmp">
           <span className="cmp-num cmp-from">{fromNum}</span>
           <span className="cmp-arrow" aria-hidden="true">→</span>
           <span className="cmp-num cmp-to">{compact(v.views)}</span>
           <span className="cmp-cap">{fromCap}</span>
           <span />
           <span className="cmp-cap">{t("find.tile.cmpViews")}</span>
-        </span>
-        <span className="tile-foot plans-card-foot">
-          <span className="tile-meta plans-card-handle">{v.handle}</span>
-          {v.url && (
-            <a className="tile-link link-btn" href={v.url} target="_blank" rel="noreferrer" {...keep}>
-              {t("find.watchOn", { platform: platformName[v.platform] })} ↗
-            </a>
-          )}
         </span>
         {idea.status === "rejected" && (
           <span className="board-reason small">

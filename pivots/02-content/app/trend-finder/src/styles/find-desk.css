@@ -359,3 +359,18 @@
 :root[data-ui="altitude"] .fd-best .best-compare :is(.cmp-from, .cmp-to) { font-weight: 600; }
 :root[data-ui="altitude"] .fd-best .best-foot { margin-top: 12px; margin-bottom: 12px; }
 :root[data-ui="altitude"] .fd-best .best-foot .best-handle { margin-top: 0; color: var(--label); }
+
+/* Font sizes matched to the reference build (1 Dec 2026), sizes only: captions and account 12px, Best to copy
+   account 13px, the All videos header 24px. */
+:root[data-ui="altitude"] .fd-results :is(.tile-meta, .tile-cmp .cmp-cap, .best-compare .cmp-cap) { font-size: var(--text-xs); }
+:root[data-ui="altitude"] .fd-results .best-handle { font-size: var(--text-sm); }
+:root[data-ui="altitude"] .fd-results .fd-all .fd-grid-title { font-size: var(--text-2xl); }
+:root[data-ui="altitude"] .fd-results .fd-best .tile-foot :is(.tile-meta, .best-handle) { font-size: var(--text-sm); }
+
+/* All other videos cards keep their earlier sizes (1 Dec 2026), so the title and the views number lead clearly:
+   title 18px, usual 18px → views 26px, arrow 16px, captions and account 14px. Undoes the reference-matched sizes above for this grid only. */
+:root[data-ui="altitude"] .fd-results .fd-all .tile-hook { font-size: var(--text-lg); }
+:root[data-ui="altitude"] .fd-results .fd-all .tile-cmp .cmp-from { font-size: 18px; }
+:root[data-ui="altitude"] .fd-results .fd-all .tile-cmp .cmp-to { font-size: 26px; }
+:root[data-ui="altitude"] .fd-results .fd-all .tile-cmp .cmp-arrow { font-size: var(--text-body); }
+:root[data-ui="altitude"] .fd-results .fd-all :is(.tile-meta, .tile-cmp .cmp-cap) { font-size: var(--text-ms); }

@@ -504,3 +504,13 @@
   display: inline-block; width: max-content; padding: 4px 10px; border-radius: 999px;
   font: 600 var(--text-body)/24px var(--font-sans); letter-spacing: normal; text-transform: none;
 }
+/* Font sizes matched to the reference build (1 Dec 2026), sizes only: stage captions and Watch link 12px, account
+   15.6px, feeling tags 11px, hook text 16px, shot title 16px, shot number and time 11px. */
+:root[data-ui="altitude"] .plan-stage :is(.tile-cmp .cmp-cap, .plan-stage-foot .tile-link) { font-size: var(--text-xs); }
+:root[data-ui="altitude"] .plan-stage .plan-stage-handle { font-size: calc(var(--text-sm) * 1.2); }
+:root[data-ui="altitude"] .hook-pick .hook-emo { font-size: var(--text-2xs); }
+:root[data-ui="altitude"] .hook-row-text { font-size: var(--text-body); }
+:root[data-ui="altitude"] :is(.ss-title, .ss-edit.ss-title) { font-size: var(--text-body); }
+:root[data-ui="altitude"] :is(.ss-time, .ss-no) { font-size: var(--text-2xs); }
+:root[data-ui="altitude"] .plan-stage .plan-stage-foot .plan-stage-handle { font-size: calc(var(--text-sm) * 1.2); }
+:root[data-ui="altitude"] .plan-stage .tile-cmp :is(.cmp-from, .cmp-to) { font-size: var(--text-3xl); }

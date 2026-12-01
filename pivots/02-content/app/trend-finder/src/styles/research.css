@@ -985,7 +985,7 @@
 :root[data-ui="altitude"] .research .rs-video-number { text-transform: none; letter-spacing: normal; }
 
 /* Video tag and reference count at 16px (1 Dec 2026). */
-:root[data-ui="altitude"] .research .rs-video-meta :is(.rs-video-number, .rs-s-vsub) { font-size: var(--text-body); }
+:root[data-ui="altitude"] .research .rs-video-meta :is(.rs-video-number, .rs-s-vsub) { font-size: var(--text-xs); } /* 12px, as the reference build */
 /* Empty video line ("No references yet · Find ideas · Add from link") at 16px, links included. */
 :root[data-ui="altitude"] .research .rs-s-empty,
 :root[data-ui="altitude"] .research .rs-s-empty .link-btn { font-size: var(--text-body); }
@@ -1020,3 +1020,8 @@
 :root[data-ui="altitude"] .research .rs-layout.filters { background: none; padding: 0; border-radius: 0; gap: 0; }
 :root[data-ui="altitude"] .research .rs-layout.filters { gap: 8px; align-items: center; }
 :root[data-ui="altitude"] .research .rs-view-label { font: 600 var(--text-ms)/1 var(--font-sans); color: var(--muted); }
+/* Font sizes matched to the reference build (1 Dec 2026), sizes only: video card captions and account 12px. */
+:root[data-ui="altitude"] .research :is(.tile-meta, .tile-cmp .cmp-cap) { font-size: var(--text-xs); }
+/* View switch sizes as the reference build (1 Dec 2026), sizes only: "View" 11px, Sheet / Video 13px. */
+:root[data-ui="altitude"] .research .rs-layout .rs-view-label { font-size: var(--text-2xs); }
+:root[data-ui="altitude"] .research .rs-layout select { font-size: var(--text-sm); }
