@@ -67,7 +67,7 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
       right.join(' | '))
     const hint = await page.locator('.cv-ed-chat-hint').innerText()
     const sug = await chip()
-    L.ok('empty state hint and one suggestion chip: Make the first cut', /first cut/i.test(hint) && sug.join('|') === 'Make the first cut', sug.join(' | '))
+    L.ok('empty state: one short hint sentence and one suggestion chip: Make the first cut', /Tell me what to change/.test(hint) && hint.length < 100 && sug.join('|') === 'Make the first cut', sug.join(' | '))
     await snap('empty-chat')
 
     // No takes yet: the first cut says so and the timeline stays as it was.
@@ -99,7 +99,8 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
     const afterFirst = await saved((p) => p.clips.length === 3)
     L.ok('first cut: timeline has 3 clips', afterFirst.clips.length === 3 && (await clips()) === 3, `total ${total(afterFirst).toFixed(1)} s; "${first.replace(/\n/g, ' / ')}"`)
     L.ok('first cut: one step "Picked the best take for each shot"', JSON.stringify(await steps()) === JSON.stringify(['Picked the best take for each shot']), (await steps()).join(' | '))
-    L.ok('chip moves on: no pauses in the tone takes, so "Make it under 15 seconds"', (await chip()).join('|') === 'Make it under 15 seconds', (await chip()).join(' | '))
+    const longChip = await page.waitForFunction(() => document.querySelector('.cv-ed-chat-suggest button')?.textContent === 'Make it under 15 seconds', null, { timeout: 15000 }).then(() => true, () => false)
+    L.ok('chip moves on: no pauses in the tone takes and the reel is over 15 s, so "Make it under 15 seconds"', longChip && total(afterFirst) > 15, `${(await chip()).join(' | ')}; ${total(afterFirst).toFixed(1)} s`)
     // The footage grid marks the chosen take of each shot.
     const marked = await page.locator('.cv-ed-foot-grid li[data-on]').count()
     const lens = await page.locator('.cv-ed-foot-grid .cv-ed-thumb-len').allInnerTexts()
@@ -111,6 +112,8 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
     const short = await ask('Make it under 10 seconds')
     const afterShort = await saved((p) => total(p) <= 10 + 1e-6)
     L.ok('under 10 seconds: total <= 10 s, step "Fitted to 10 s"', total(afterShort) <= 10 + 1e-6 && afterFirst.clips.length === afterShort.clips.length && (await steps()).join('|') === 'Fitted to 10 s', `${total(afterFirst).toFixed(2)} s -> ${total(afterShort).toFixed(2)} s; "${short.replace(/\n/g, ' / ')}"; steps ${(await steps()).join(' | ')}`)
+    const gone = await page.waitForFunction(() => document.querySelectorAll('.cv-ed-chat-suggest button').length === 0, null, { timeout: 15000 }).then(() => true, () => false)
+    L.ok('after "under 10 seconds" the chip is gone (nothing left that would change the timeline)', gone, (await chip()).join(' | '))
     const reverts = page.getByRole('button', { name: 'Revert' })
     L.ok('only the newest change can be reverted', (await reverts.count()) === 2 && (await reverts.first().isDisabled()) && (await reverts.last().isEnabled()), '')
     await snap('under-10')
@@ -118,6 +121,8 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
     await reverts.last().click()
     const afterRevert = await saved((p) => total(p) > 10 + 1e-6)
     L.ok('Revert goes back to the first-cut state', JSON.stringify(afterRevert.clips) === JSON.stringify(afterFirst.clips), `${total(afterRevert).toFixed(2)} s`)
+    const backChip = await page.waitForFunction(() => document.querySelector('.cv-ed-chat-suggest button')?.textContent === 'Make it under 15 seconds', null, { timeout: 15000 }).then(() => true, () => false)
+    L.ok('after Revert the chip comes back', backChip, (await chip()).join(' | '))
     L.ok('message shows Reverted', (await page.getByText('Reverted', { exact: true }).count()) === 1, '')
     await snap('reverted')
 

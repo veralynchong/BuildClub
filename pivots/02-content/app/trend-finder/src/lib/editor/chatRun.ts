@@ -32,6 +32,7 @@ export interface ChatResult {
   project?: EditProject // and the timeline it made
   steps?: string[] // when applied: one "✓" line per op that changed the timeline, in the order they ran
   notes?: string[] // when applied: what the steps don't say (shots the first cut left out, an op that had nothing to do)
+  ran?: ChatOp['op'][] // when applied: the ops that changed the timeline
 }
 
 export interface ChatRunner {
@@ -102,6 +103,35 @@ function resolve(op: ChatOp, before: EditProject, running: EditProject): { op: C
   return { op }
 }
 
+export type Suggestion = 'firstCut' | 'pauses' | 'captions' | 'short'
+export const SUGGEST_SECONDS = 15
+const SUGGEST_OP: Record<Suggestion, ChatOp> = {
+  firstCut: { op: 'first_cut' },
+  pauses: { op: 'remove_pauses' },
+  captions: { op: 'add_captions' },
+  short: { op: 'fit_length', seconds: SUGGEST_SECONDS },
+}
+
+// The one sentence worth offering now: the first op (in this order) that would actually change the timeline. It is decided by
+// running the op itself on `project` (fetch and apply, nothing kept), so the chip and the op never disagree. `skip` holds what
+// just ran. Null when there is nothing useful left.
+export async function suggestNext(project: EditProject, f: ChatFetchers, skip: readonly Suggestion[] = []): Promise<Suggestion | null> {
+  if (project.clips.length === 0) return skip.includes('firstCut') ? null : 'firstCut'
+  const order: Suggestion[] = ['pauses', 'captions', 'short']
+  for (const k of order) {
+    if (skip.includes(k)) continue
+    // Captions already made for exactly these clips would only be made again.
+    if (k === 'captions' && project.captions.source === 'speech' && project.captions.speechKey === speechKey(project)) continue
+    const op = SUGGEST_OP[k]
+    const out = applyOps(project, [op], await fetchCtx(op, project, f))
+    if (out.project !== project) return k
+  }
+  return null
+}
+
+export const suggestionOf = (op: ChatOp['op']): Suggestion | null =>
+  op === 'first_cut' ? 'firstCut' : op === 'remove_pauses' ? 'pauses' : op === 'add_captions' ? 'captions' : op === 'fit_length' ? 'short' : null
+
 export function createChatRunner(deps: {
   getProject: () => EditProject | null
   apply: (next: EditProject, label: string) => boolean // false: the editor refused the change (it is saving or exporting)
@@ -120,6 +150,7 @@ export function createChatRunner(deps: {
       const skipped: string[] = []
       const steps: string[] = []
       const notes: string[] = []
+      const ran: ChatOp['op'][] = []
       for (const asked of answer.ops) {
         const r = resolve(asked, before, running)
         if ('skip' in r) {
@@ -130,6 +161,7 @@ export function createChatRunner(deps: {
         const out = applyOps(running, [r.op], ctx)
         if (out.project !== running) {
           steps.push(stepLabel(asked))
+          ran.push(r.op.op)
           if (r.op.op === 'first_cut' && ctx.firstCut) notes.push(leftOut(ctx.firstCut))
         } else notes.push(...out.done)
         running = out.project
@@ -153,7 +185,7 @@ export function createChatRunner(deps: {
       if (running === before) return { status: 'unchanged', source: answer.source, reply: done.length + skipped.length > 0 ? '' : answer.reply, done, skipped }
       const label = aiLabel(answer.reply, done)
       if (!deps.apply(running, label)) return { status: 'error', reply: t('editor.chat.err.notApplied'), done: [], skipped: [] }
-      return { status: 'applied', source: answer.source, reply: answer.reply, done, skipped, label, project: running, steps, notes: notes.filter(Boolean) }
+      return { status: 'applied', source: answer.source, reply: answer.reply, done, skipped, label, project: running, steps, notes: notes.filter(Boolean), ran }
     } catch (e) {
       return { status: 'error', reply: text(e), done: [], skipped: [] }
     } finally {

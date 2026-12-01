@@ -500,9 +500,6 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
   const clipStartsAt = clipStarts(project)
   const allMarks: Record<string, Mark[]> = Object.fromEntries(project.clips.map((c, i) => [c.id, c.source.kind === 'take' ? clipMarks(c, clipStartsAt[i], tl.items[c.source.id] ?? [], kept) : []]))
   const markCount = Object.values(allMarks).reduce((n, list) => n + list.length, 0)
-  // The chat's one suggestion: the next useful sentence for where the edit stands (pauses: what remove_pauses would cut).
-  const hasPauses = Object.values(allMarks).some((list) => list.some((m) => m.item.type === 'silence' || m.item.type === 'filler'))
-  const suggest = project.clips.length === 0 ? 'firstCut' : hasPauses ? 'pauses' : 'short'
   const pins = firstCut
     ? groupPins(firstCut.log.flatMap((e, i) => {
         const at = placeAnchor(project.clips, firstCut.anchors[i])
@@ -631,7 +628,7 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
       <div className="cv-ed-main">
         {/* The left column is the chat only, open from the start, so the conversation is always there. */}
         <aside className="cv-ed-left">
-          <ChatPanel planId={planId} readOnly={locked} getProject={current} onApply={applyAi} lastAiLabel={aiUndo?.label ?? null} onUndo={undoAi} suggest={suggest} />
+          <ChatPanel planId={planId} readOnly={locked} getProject={current} onApply={applyAi} lastAiLabel={aiUndo?.label ?? null} onUndo={undoAi} project={project} />
         </aside>
         <div className="cv-ed-centre">
           <div className="cv-ed-player" ref={playerBox}>
@@ -676,7 +673,11 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
             <h2 className="cv-ed-panel-head">{t(tool === 'footage' ? 'editor.footage.title' : TOOL_LABEL[tool])}</h2>
             {/* picking a take here selects its clip on the timeline but stays on the footage */}
             {tool === 'footage' && (
-              <ShotClips uploads={uploads} shots={filled} project={project} sources={shotSources} error={sourceError} gens={gens} takes={allTakes} planId={planId} onTakes={setFreshTakes} full={full} locked={locked} timeline={timeline} selected={selected} onSelect={(id) => setSelection({ lane: 'video', id })} />
+              <ShotClips uploads={uploads} shots={filled} project={project} sources={shotSources} error={sourceError} gens={gens} takes={allTakes} planId={planId} onTakes={setFreshTakes} full={full} locked={locked} timeline={timeline} selected={selected} onSelect={(id) => {
+                setSelection({ lane: 'video', id })
+                const at = project.clips.findIndex((c) => c.id === id) // the preview shows the clip that was picked
+                if (at >= 0) seek(Math.round(clipStartsAt[at] * FPS))
+              }} />
             )}
             {tool === 'transcript' && (
               <Transcript
