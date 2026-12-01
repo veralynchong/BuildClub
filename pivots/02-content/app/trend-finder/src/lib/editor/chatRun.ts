@@ -4,7 +4,7 @@
 import { t } from '../i18n.ts'
 import type { Clip, EditProject, SpeechCaption } from './types.ts'
 import { NotReady, type AnswerSource, type ClipSuggestions, type FirstCut, type Speech } from './aiApi.ts'
-import { applyOps, projectSummary, type ChatOp, type OpsCtx } from './chatOps.ts'
+import { applyOps, leftOut, projectSummary, stepLabel, type ChatOp, type OpsCtx } from './chatOps.ts'
 import { PAD_DEFAULT, nextClipId, speechKey, withSpeechCaptions } from './aiEdit.ts'
 
 export interface ChatAnswer {
@@ -30,6 +30,8 @@ export interface ChatResult {
   skipped: string[]
   label?: string // the undo step's name, when the timeline changed
   project?: EditProject // and the timeline it made
+  steps?: string[] // when applied: one "✓" line per op that changed the timeline, in the order they ran
+  notes?: string[] // when applied: what the steps don't say (shots the first cut left out, an op that had nothing to do)
 }
 
 export interface ChatRunner {
@@ -116,13 +118,20 @@ export function createChatRunner(deps: {
       let running = before
       const done: string[] = []
       const skipped: string[] = []
+      const steps: string[] = []
+      const notes: string[] = []
       for (const asked of answer.ops) {
         const r = resolve(asked, before, running)
         if ('skip' in r) {
           skipped.push(r.skip)
           continue
         }
-        const out = applyOps(running, [r.op], await fetchCtx(r.op, running, deps.fetchers))
+        const ctx = await fetchCtx(r.op, running, deps.fetchers)
+        const out = applyOps(running, [r.op], ctx)
+        if (out.project !== running) {
+          steps.push(stepLabel(asked))
+          if (r.op.op === 'first_cut' && ctx.firstCut) notes.push(leftOut(ctx.firstCut))
+        } else notes.push(...out.done)
         running = out.project
         done.push(...out.done)
         skipped.push(...out.skipped)
@@ -131,8 +140,10 @@ export function createChatRunner(deps: {
       if (running !== before && running.captions.source === 'speech' && running.captions.speechKey !== speechKey(running)) {
         try {
           const c = await deps.fetchers.captions(running.clips)
-          if (c.status === 'ok' && c.entries.length > 0) running = withSpeechCaptions(running, c.entries)
-          else skipped.push(t('editor.chat.skip.captionsStale'))
+          if (c.status === 'ok' && c.entries.length > 0) {
+            running = withSpeechCaptions(running, c.entries)
+            steps.push(t('editor.chat.step.recaption'))
+          } else skipped.push(t('editor.chat.skip.captionsStale'))
         } catch {
           skipped.push(t('editor.chat.skip.captionsStale'))
         }
@@ -142,7 +153,7 @@ export function createChatRunner(deps: {
       if (running === before) return { status: 'unchanged', source: answer.source, reply: done.length + skipped.length > 0 ? '' : answer.reply, done, skipped }
       const label = aiLabel(answer.reply, done)
       if (!deps.apply(running, label)) return { status: 'error', reply: t('editor.chat.err.notApplied'), done: [], skipped: [] }
-      return { status: 'applied', source: answer.source, reply: answer.reply, done, skipped, label, project: running }
+      return { status: 'applied', source: answer.source, reply: answer.reply, done, skipped, label, project: running, steps, notes: notes.filter(Boolean) }
     } catch (e) {
       return { status: 'error', reply: text(e), done: [], skipped: [] }
     } finally {

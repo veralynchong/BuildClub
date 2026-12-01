@@ -29,8 +29,9 @@ interface Props {
   uploads: ShotUpload | null // sending footage from here; null when this plan can't take footage
 }
 
-// The left column: each shot with its finished footage ("Shot 1 · v3", "Shot 2 · Take 1"). Putting one in the timeline
-// replaces the shot's one clip; the one already there shows so and selects its clip.
+// The right column's "Your footage": each shot with its finished footage as a grid of thumbnails ("Shot 1 · v3", "Shot 2 · Take 1",
+// its length on the thumbnail). Putting one in the timeline replaces the shot's one clip; the one already there is marked and
+// selects its clip.
 export function ShotClips({ shots, project, sources, error, gens, takes, planId, onTakes, full, locked, timeline, selected, onSelect, uploads }: Props) {
   const planned = shots.filter((s): s is Shot & { id: string } => !!s.id)
   const [dropOn, setDropOn] = useState<number | null>(null) // the shot a file is being dragged over
@@ -47,12 +48,11 @@ export function ShotClips({ shots, project, sources, error, gens, takes, planId,
       {error && <ErrorText text={error} />}
       {sources && sources.length === 0 && <p className="cv-ed-note">{t('editor.sources.empty')}</p>}
       {full && <p className="cv-ed-note">{t('editor.sources.full')}</p>}
-      {shots.length === 0 && <ul className="cv-ed-source-list">
-        {(sources ?? []).map((s) => <li key={s.key}>
-          <Thumb url={s.url} />
+      {shots.length === 0 && <ul className="cv-ed-source-list cv-ed-foot-grid">
+        {(sources ?? []).map((s) => <li key={s.key} data-on={timeline.isInTimeline(s) ? '' : undefined}>
+          <Thumb url={s.url} seconds={s.duration} on={timeline.isInTimeline(s)} />
           <span className="cv-ed-source-body">
-            <span className="cv-ed-source-name">{clipLabel(s, shots, gens, takes)}</span>
-            <span className="cv-ed-source-meta">{t('editor.clip.seconds', { sec: Math.round(s.duration * 10) / 10 })}</span>
+            <span className="cv-ed-source-name">{clipLabel(s, shots, gens, takes)}<span className="sr-only">, {t('editor.clip.seconds', { sec: Math.round(s.duration * 10) / 10 })}</span></span>
           </span>
           <button type="button" className="cv-ed-chip" disabled={locked || timeline.isInTimeline(s)} onClick={() => void timeline.useForShot(s)}>{t(timeline.isInTimeline(s) ? 'canvas.clip.on' : 'canvas.clip.put')}</button>
         </li>)}
@@ -84,17 +84,16 @@ export function ShotClips({ shots, project, sources, error, gens, takes, planId,
               {mine.length === 0 ? (
                 <p className="cv-ed-shot-empty">{t('editor.shots.none')}{canUpload && <> {t('editor.shots.drop')}</>}</p>
               ) : (
-                <ul className="cv-ed-source-list">
+                <ul className="cv-ed-source-list cv-ed-foot-grid">
                   {mine.map((s) => {
                     const on = timeline.isInTimeline(s)
                     const clip = on ? project.clips.find((c) => sourceKey(c.source) === s.key) : undefined
                     return (
                       <li key={s.key} data-on={on ? '' : undefined} data-selected={clip && clip.id === selected ? '' : undefined} onClick={(e) => { if (clip && !(e.target as Element).closest('button')) onSelect(clip.id) }}>
-                        <Thumb url={s.url} />
+                        <Thumb url={s.url} seconds={s.duration} on={on} />
                         <span className="cv-ed-source-body">
-                          <span className="cv-ed-source-name">{clipLabel(s, shots, gens, takes)}</span>
+                          <span className="cv-ed-source-name">{clipLabel(s, shots, gens, takes)}<span className="sr-only">, {t('editor.clip.seconds', { sec: Math.round(s.duration * 10) / 10 })}</span></span>
                           <span className="cv-ed-source-meta">
-                            {t('editor.clip.seconds', { sec: Math.round(s.duration * 10) / 10 })}
                             <AnalysisChip take={s.kind === 'take' ? takes.find((x) => x.id === s.id) : undefined} onRetry={retry} locked={locked} />
                           </span>
                         </span>
@@ -139,12 +138,15 @@ export function ShotClips({ shots, project, sources, error, gens, takes, planId,
   )
 }
 
-// A still of the footage's first frames, small and 9:16. `loop` (never played) marks it as a still for speed-control
-// extensions, which otherwise put a "1.00" badge over it that spills onto the take's name and length.
-function Thumb({ url }: { url: string }) {
+// A still of the footage's first frames with its length ("0:02") and, for the take on the timeline, a tick. `loop` (never
+// played) marks it as a still for speed-control extensions, which otherwise put a "1.00" badge over it.
+function Thumb({ url, seconds, on }: { url: string; seconds: number; on: boolean }) {
+  const s = Math.round(seconds)
   return (
     <span className="cv-ed-thumb" aria-hidden="true">
       {url ? <video src={`${url}#t=0.1`} preload="metadata" muted loop playsInline tabIndex={-1} /> : null}
+      <span className="cv-ed-thumb-len">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span>
+      {on && <span className="cv-ed-thumb-on"><Icon name="check" size={10} /></span>}
     </span>
   )
 }

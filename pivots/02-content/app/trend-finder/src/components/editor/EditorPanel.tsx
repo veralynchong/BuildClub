@@ -22,7 +22,7 @@ import { stepsDone, tabsDone } from '../../lib/editor/steps'
 import type { CanvasDoc, Generation } from '../../lib/canvas/types'
 import { clipNode } from '../../lib/canvas/timelineNode'
 import type { Take } from '../../lib/takes'
-import { ToolTabs, type Tool } from './ToolTabs'
+import { LABEL as TOOL_LABEL, ToolTabs, type Tool } from './ToolTabs'
 import { ShotClips } from './ShotClips'
 import { useShotUpload } from '../../lib/editor/useShotUpload'
 import { ClipSettings } from './ClipSettings'
@@ -77,8 +77,8 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
   const { sources, error: sourceError } = footage
   const [skipped, setSkipped] = useState<string[]>([])
   const [frame, setFrame] = useState(0)
-  const [tool, setTool] = useState<Tool>('clips')
-  const [visited, setVisited] = useState<ReadonlySet<Tool>>(() => new Set<Tool>(['clips'])) // tabs opened this session
+  const [tool, setTool] = useState<Tool>('footage')
+  const [visited, setVisited] = useState<ReadonlySet<Tool>>(() => new Set<Tool>(['footage'])) // tabs opened this session
   const openTool = (next: Tool) => {
     setTool(next)
     setVisited((v) => (v.has(next) ? v : new Set(v).add(next)))
@@ -131,7 +131,6 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
   const tlScroll = useRef<HTMLDivElement>(null)
   const [showMarks, setShowMarks] = useState(true) // AI markers on the video lane
   const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set()) // markers dismissed with Keep (this session only)
-  const [leftTab, setLeftTab] = useState<'shots' | 'transcript' | 'chat'>('shots')
 
   // Undo and redo: every change to the project is recorded, whichever tool made it. An AI change carries its name, so
   // the AI tab can offer "Undo last AI change" while it is still the last step.
@@ -478,7 +477,6 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
     setSelection(sel)
     if (sel) openTool(LANE_TOOL[sel.lane])
   }
-  const pick = (clipId: string) => select({ lane: 'video', id: clipId })
   const lanes = laneBars(project, {
     captionMode: captionMode(project, words),
     pages,
@@ -502,6 +500,9 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
   const clipStartsAt = clipStarts(project)
   const allMarks: Record<string, Mark[]> = Object.fromEntries(project.clips.map((c, i) => [c.id, c.source.kind === 'take' ? clipMarks(c, clipStartsAt[i], tl.items[c.source.id] ?? [], kept) : []]))
   const markCount = Object.values(allMarks).reduce((n, list) => n + list.length, 0)
+  // The chat's one suggestion: the next useful sentence for where the edit stands (pauses: what remove_pauses would cut).
+  const hasPauses = Object.values(allMarks).some((list) => list.some((m) => m.item.type === 'silence' || m.item.type === 'filler'))
+  const suggest = project.clips.length === 0 ? 'firstCut' : hasPauses ? 'pauses' : 'short'
   const pins = firstCut
     ? groupPins(firstCut.log.flatMap((e, i) => {
         const at = placeAnchor(project.clips, firstCut.anchors[i])
@@ -628,35 +629,9 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
         </div>
       </header>
       <div className="cv-ed-main">
+        {/* The left column is the chat only, open from the start, so the conversation is always there. */}
         <aside className="cv-ed-left">
-          <div className="cv-ed-ptabs" role="tablist" aria-label={t('editor.left.tabs')}>
-            <button type="button" role="tab" className="cv-ed-ptab" aria-selected={leftTab === 'shots'} id="cv-ed-ltab-shots" aria-controls="cv-ed-lpanel-shots" onClick={() => setLeftTab('shots')}>{t('editor.shots.title')}</button>
-            <button type="button" role="tab" className="cv-ed-ptab" aria-selected={leftTab === 'transcript'} id="cv-ed-ltab-transcript" aria-controls="cv-ed-lpanel-transcript" onClick={() => setLeftTab('transcript')}>{t('editor.tr.title')}</button>
-            <button type="button" role="tab" className="cv-ed-ptab" aria-selected={leftTab === 'chat'} id="cv-ed-ltab-chat" aria-controls="cv-ed-lpanel-chat" onClick={() => setLeftTab('chat')}>{t('editor.chat.tab')}</button>
-          </div>
-          {/* The chat stays mounted (just hidden) so the conversation survives a tab switch. */}
-          <div className="cv-ed-left-body" role="tabpanel" id="cv-ed-lpanel-chat" aria-labelledby="cv-ed-ltab-chat" hidden={leftTab !== 'chat'}>
-            <ChatPanel planId={planId} readOnly={locked} getProject={current} onApply={applyAi} lastAiLabel={aiUndo?.label ?? null} onUndo={undoAi} />
-          </div>
-          {leftTab === 'chat' ? null : leftTab === 'shots' ? (
-            <div className="cv-ed-left-body" role="tabpanel" id="cv-ed-lpanel-shots" aria-labelledby="cv-ed-ltab-shots">
-              <ShotClips uploads={uploads} shots={filled} project={project} sources={shotSources} error={sourceError} gens={gens} takes={allTakes} planId={planId} onTakes={setFreshTakes} full={full} locked={locked} timeline={timeline} selected={selected} onSelect={pick} />
-            </div>
-          ) : (
-            <div className="cv-ed-left-body" role="tabpanel" id="cv-ed-lpanel-transcript" aria-labelledby="cv-ed-ltab-transcript">
-              <Transcript
-                groups={groups}
-                notice={trNotice}
-                nameOf={(id) => { const c = project.clips.find((x) => x.id === id); return c ? nameOf(c) : '' }}
-                seconds={frame / FPS}
-                playing={playing}
-                readOnly={locked}
-                onSeek={(sec) => seek(Math.min(frames - 1, Math.ceil(sec * FPS - 1e-6)))}
-                onDelete={cutWords}
-                onFix={fixWord}
-              />
-            </div>
-          )}
+          <ChatPanel planId={planId} readOnly={locked} getProject={current} onApply={applyAi} lastAiLabel={aiUndo?.label ?? null} onUndo={undoAi} suggest={suggest} />
         </aside>
         <div className="cv-ed-centre">
           <div className="cv-ed-player" ref={playerBox}>
@@ -698,6 +673,24 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
         <div className="cv-ed-side" aria-label={t('editor.inspector')}>
           <ToolTabs tool={tool} onTool={openTool} done={done} />
           <div className="cv-ed-panel" role="tabpanel" id={`cv-ed-panel-${tool}`} aria-labelledby={`cv-ed-tab-${tool}`}>
+            <h2 className="cv-ed-panel-head">{t(tool === 'footage' ? 'editor.footage.title' : TOOL_LABEL[tool])}</h2>
+            {/* picking a take here selects its clip on the timeline but stays on the footage */}
+            {tool === 'footage' && (
+              <ShotClips uploads={uploads} shots={filled} project={project} sources={shotSources} error={sourceError} gens={gens} takes={allTakes} planId={planId} onTakes={setFreshTakes} full={full} locked={locked} timeline={timeline} selected={selected} onSelect={(id) => setSelection({ lane: 'video', id })} />
+            )}
+            {tool === 'transcript' && (
+              <Transcript
+                groups={groups}
+                notice={trNotice}
+                nameOf={(id) => { const c = project.clips.find((x) => x.id === id); return c ? nameOf(c) : '' }}
+                seconds={frame / FPS}
+                playing={playing}
+                readOnly={locked}
+                onSeek={(sec) => seek(Math.min(frames - 1, Math.ceil(sec * FPS - 1e-6)))}
+                onDelete={cutWords}
+                onFix={fixWord}
+              />
+            )}
             {tool === 'clips' && (
               <ClipSettings
                 project={project}

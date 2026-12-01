@@ -279,3 +279,25 @@ test('first_cut names the shots it left out and why, in one sentence', async () 
   })
   assert.deepEqual((await ed2.runner.send('x')).done, ['Built a first cut from your takes.'])
 })
+
+test('steps: one line per op that changed the timeline, with the clip numbers the person said', async () => {
+  const ed = editor(project([clip('c1', 0, 5), clip('c2', 0, 5), clip('c3', 0, 5)]), {
+    chat: async () => ({ source: 'rules', reply: 'ok', ops: [{ op: 'remove_clip', index: 9 }, { op: 'move_clip', from: 3, to: 1 }, { op: 'remove_clip', index: 2 }, { op: 'fit_length', seconds: 60 }] }),
+  })
+  const r = await ed.runner.send('x')
+  assert.equal(r.status, 'applied')
+  assert.deepEqual(r.steps, ['Moved clip 3', 'Removed clip 2']) // nothing for the missing clip 9 or the length it already had
+  assert.deepEqual(r.notes, ['Already under 60 s.'])
+  assert.match(r.skipped.join(' '), /No clip 9/)
+})
+
+test('steps: a first cut names what it did, and the shots it left out become a note', async () => {
+  const cut = { ...cutOf([clip('x1', 0, 5)]), log: [{ kind: 'skip', why: 'short', shot: 2 }] }
+  const ed = editor(project([]), { chat: async () => ({ source: 'rules', reply: 'Cutting', ops: [{ op: 'first_cut' }] }), firstCut: async () => cut })
+  const r = await ed.runner.send('make the first cut')
+  assert.deepEqual(r.steps, ['Picked the best take for each shot'])
+  assert.equal(r.notes.length, 1)
+  assert.match(r.notes[0], /Shot 2/)
+  const none = await editor(project([]), { chat: async () => ({ source: 'rules', reply: 'x', ops: [{ op: 'first_cut' }] }) }).runner.send('first cut')
+  assert.equal(none.steps, undefined) // nothing ran, nothing to list
+})

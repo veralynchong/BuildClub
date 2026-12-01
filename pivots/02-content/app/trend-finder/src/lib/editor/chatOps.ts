@@ -42,7 +42,7 @@ function fitLength(p: EditProject, seconds: number): { project: EditProject; don
 }
 
 // One sentence naming the shots the first cut left out and why ('' when it used them all).
-function leftOut(cut: NonNullable<OpsCtx['firstCut']>): string {
+export function leftOut(cut: NonNullable<OpsCtx['firstCut']>): string {
   const parts = (cut.log ?? [])
     .filter((e) => e.kind === 'skip' || e.kind === 'limit')
     .map((e) => t(`editor.chat.leftOut.${e.kind === 'limit' ? 'limit' : e.why === 'short' ? 'short' : e.why === 'empty' ? 'empty' : 'none'}`, { n: e.shot }))
@@ -98,6 +98,16 @@ export function applyOps(p: EditProject, ops: ChatOp[], ctx: OpsCtx): { project:
     }
   }
   return { project, done, skipped }
+}
+
+// The chat's "✓" line for an op that changed the timeline. Clip numbers are the ones the person said.
+export function stepLabel(o: ChatOp): string {
+  if (o.op === 'first_cut') return t('editor.chat.step.firstCut')
+  if (o.op === 'remove_pauses') return t('editor.chat.step.removePauses')
+  if (o.op === 'add_captions') return t('editor.chat.step.addCaptions')
+  if (o.op === 'remove_clip') return t('editor.chat.step.removeClip', { n: o.index })
+  if (o.op === 'move_clip') return t('editor.chat.step.moveClip', { n: o.from })
+  return t('editor.chat.step.fitLength', { sec: o.seconds })
 }
 
 // The request body's `project` for the backend chat endpoint.
