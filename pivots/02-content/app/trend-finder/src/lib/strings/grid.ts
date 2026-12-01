@@ -21,7 +21,7 @@ export const en = {
   'grid.generatingFor': 'Generating… {s}s',
   'grid.generatingSlow': 'Images can take up to 2 minutes.',
   'grid.changed': 'Changed · not regenerated',
-  'grid.refine': 'Refine',
+  'grid.refine': 'New version…',
   'grid.regenerate': 'Regenerate',
   'grid.regenerateCost': 'Costs {price}',
   'grid.readOnly': 'Approve the plan to make frames.',
@@ -59,6 +59,8 @@ export const en = {
   'grid.model': 'Model {name} · {range}',
   'grid.noAuto': 'Changing fields never regenerates by itself.',
   'grid.regenerateFrame': 'Regenerate this frame',
+  'grid.generateAll': 'Generate all frames · {price}',
+  'grid.generateAllTitle': 'Makes the {n} shots that have no frame yet, one after another. Total {price}.',
 }
 
 export const zhHant: Record<keyof typeof en, string> = {
@@ -82,7 +84,7 @@ export const zhHant: Record<keyof typeof en, string> = {
   'grid.generatingFor': '產生中… {s} 秒',
   'grid.generatingSlow': '圖片最多可能需要 2 分鐘。',
   'grid.changed': '已修改 · 還沒重產',
-  'grid.refine': '調整',
+  'grid.refine': '做新版本…',
   'grid.regenerate': '重新產生',
   'grid.regenerateCost': '費用 {price}',
   'grid.readOnly': '請先核准企劃，才能產生畫面。',
@@ -120,4 +122,6 @@ export const zhHant: Record<keyof typeof en, string> = {
   'grid.model': '模型 {name} · {range}',
   'grid.noAuto': '改欄位不會自動重產，按重新產生才會更新畫面。',
   'grid.regenerateFrame': '重新產生這一格',
+  'grid.generateAll': '產生全部畫面 · {price}',
+  'grid.generateAllTitle': '依序產生還沒有畫面的 {n} 個鏡頭，共 {price}。',
 }

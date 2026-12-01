@@ -57,6 +57,7 @@ export default function StoryboardScreen({ context, onShotsChange, onOpenCanvas,
   const [cols, setCols] = useState<Cols>(readCols)
   const [show, setShow] = useState({ action: true, line: true, camera: true })
   const [selected, setSelected] = useState<number | null>(null)
+  const [allBusy, setAllBusy] = useState(false)
   const [refine, setRefine] = useState<{ index: number; anchor: DOMRect } | null>(null)
   const { resource, readOnly } = context
   const gate = gridGate(readOnly, !!onApprove)
@@ -116,6 +117,21 @@ export default function StoryboardScreen({ context, onShotsChange, onOpenCanvas,
     const model = modelOf(cell)
     if (model) void actions.regenerate(cell, model, actions.quotedUsd(cell.nodeId, model) ?? priceOf(model, undefined), fromPopover)
   }
+  // Frames still to make: shots with a frame node, no finished image and nothing running. Priced like one Regenerate each.
+  const missing = cells.filter((c) => c.nodeId && !c.shown?.url && !c.pending)
+  const missingUsd = missing.map((c) => { const m = modelOf(c); return m ? actions.quotedUsd(c.nodeId, m) ?? priceOf(m, undefined) : undefined })
+  const allPrice = missing.length > 0 && missingUsd.every((u) => u !== undefined) ? `US$${missingUsd.reduce<number>((a, u) => a + (u ?? 0), 0).toFixed(2)}` : ''
+  const generateAll = async () => {
+    setAllBusy(true)
+    try {
+      for (const cell of missing) {
+        const model = modelOf(cell)
+        if (model) await actions.regenerate(cell, model, actions.quotedUsd(cell.nodeId, model) ?? priceOf(model, undefined))
+      }
+    } finally {
+      setAllBusy(false)
+    }
+  }
   const toggle = (k: keyof typeof show) => setShow((v) => ({ ...v, [k]: !v[k] }))
 
   return (
@@ -125,6 +141,7 @@ export default function StoryboardScreen({ context, onShotsChange, onOpenCanvas,
         <h1>{context.title}</h1>
         <div className="sg-bar">
           {left !== null && <span className="sg-budget">{t('grid.budget', { usd: left.toFixed(2) })}</span>}
+          <button className="btn btn-ghost btn-sm" disabled={readOnly || allBusy || !allPrice} title={allPrice ? t('grid.generateAllTitle', { n: missing.length, price: allPrice }) : t('grid.noModel')} onClick={() => void generateAll()}>{t('grid.generateAll', { price: allPrice || '—' })}</button>
           {onOpenCanvas && <button className="btn btn-ghost btn-sm" onClick={onOpenCanvas}>{t('grid.canvas')}</button>}
           <button className="btn btn-primary btn-sm" disabled={!gate.next} onClick={onOpenEditor}>{t('grid.next')}</button>
         </div>

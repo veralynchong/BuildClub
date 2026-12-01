@@ -39,14 +39,16 @@ export function PlanCardBody({
         {videoNo !== undefined && <span className="plans-card-videono">{t("plan.card.videoNo", { n: videoNo })}</span>}
         <strong className="plans-card-hook">{videoDisplayTitle(v)}</strong>
         <span className="small muted plans-card-handle">{v.handle}</span>
-        <span className="best-compare tile-cmp">
-          <span className="cmp-num cmp-from">{fromNum}</span>
-          <span className="cmp-arrow" aria-hidden="true">→</span>
-          <span className="cmp-num cmp-to">{compact(v.views)}</span>
-          <span className="cmp-cap">{fromCap}</span>
-          <span />
-          <span className="cmp-cap">{t("find.tile.cmpViews")}</span>
-        </span>
+        {(base > 0 || v.views > 0) && (
+          <span className="best-compare tile-cmp">
+            <span className="cmp-num cmp-from">{fromNum}</span>
+            <span className="cmp-arrow" aria-hidden="true">→</span>
+            <span className="cmp-num cmp-to">{compact(v.views)}</span>
+            <span className="cmp-cap">{fromCap}</span>
+            <span />
+            <span className="cmp-cap">{t("find.tile.cmpViews")}</span>
+          </span>
+        )}
         {idea.status === "rejected" && (
           <span className="board-reason small">
             {t("plan.card.sentBack", { manager })}{" "}

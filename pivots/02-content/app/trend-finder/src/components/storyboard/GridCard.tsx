@@ -51,16 +51,16 @@ export function GridCard({ cell, referenceCover, ideaId, selected, readOnly, sho
         {pending && wait ? <span className="sg-status">{t('grid.generatingFor', { s: wait.sec })}{wait.slow && <small>{t('grid.generatingSlow')}</small>}</span>
           : failed ? <span className="sg-status sg-warn">{failed.error || t('grid.failed')}</span>
           : changed ? <span className="sg-status sg-warn">{t('grid.changed')}</span> : null}
-        <div className="sg-hover">
-          <button type="button" data-refine={index} disabled={readOnly || !cell.nodeId} onClick={(e) => { e.stopPropagation(); onRefine(e.currentTarget.closest('.sg-frame')!.getBoundingClientRect()) }}>{t('grid.refine')}</button>
-          <button type="button" disabled={readOnly || !cell.nodeId || !!pending || busy || !price} title={price ? t('grid.regenerateCost', { price }) : t('grid.noModel')} onClick={(e) => { e.stopPropagation(); onRegenerate() }}>{price ? t('grid.regenerate') : t('grid.regenerateOff')}</button>
-        </div>
       </div>
       <div className="sg-ver">
-        <span>
+        <span className="sg-step">
           <button type="button" aria-label={t('grid.prev')} disabled={at <= 1} onClick={() => onStep(-1)}>‹</button>
           {at > 0 ? `v${at} / ${done.length}` : '—'}
           <button type="button" aria-label={t('grid.nextVersion')} disabled={at === 0 || at >= done.length} onClick={() => onStep(1)}>›</button>
+        </span>
+        <span className="sg-act">
+          <button type="button" data-refine={index} disabled={readOnly || !cell.nodeId} onClick={(e) => { e.stopPropagation(); onRefine(e.currentTarget.closest('.sg-card')!.querySelector('.sg-frame')!.getBoundingClientRect()) }}>{t('grid.refine')}</button>
+          <button type="button" disabled={readOnly || !cell.nodeId || !!pending || busy || !price} title={price ? t('grid.regenerateCost', { price }) : t('grid.noModel')} onClick={(e) => { e.stopPropagation(); onRegenerate() }}>{price ? t('grid.regenerate') : t('grid.regenerateOff')}</button>
         </span>
       </div>
       {showAction && <div className="sg-fld"><label>{t('grid.show.action')}</label><p>{shot.shot}</p></div>}

@@ -163,14 +163,16 @@ export function PlanScreen(p: Props) {
             <div className="plan-stage-head">
               <h2 className="plan-stage-title">{videoDisplayTitle(video)}</h2>
               <span className="plan-stage-handle">{video.handle}</span>
-              <span className="best-compare tile-cmp plan-stage-cmp">
-                <span className="cmp-num cmp-from">{cmp.base > 0 ? compact(cmp.base) : '–'}</span>
-                <span className="cmp-arrow" aria-hidden="true">→</span>
-                <span className="cmp-num cmp-to">{compact(video.views)}</span>
-                <span className="cmp-cap">{cmp.followers ? t('find.res.cmpFollowers') : t('find.res.cmpUsual')}</span>
-                <span />
-                <span className="cmp-cap">{t('find.tile.cmpViews')}</span>
-              </span>
+              {(cmp.base > 0 || video.views > 0) && (
+                <span className="best-compare tile-cmp plan-stage-cmp">
+                  <span className="cmp-num cmp-from">{cmp.base > 0 ? compact(cmp.base) : '–'}</span>
+                  <span className="cmp-arrow" aria-hidden="true">→</span>
+                  <span className="cmp-num cmp-to">{compact(video.views)}</span>
+                  <span className="cmp-cap">{cmp.followers ? t('find.res.cmpFollowers') : t('find.res.cmpUsual')}</span>
+                  <span />
+                  <span className="cmp-cap">{t('find.tile.cmpViews')}</span>
+                </span>
+              )}
             </div>
           </div>
           <div className="plan-stage-video">
