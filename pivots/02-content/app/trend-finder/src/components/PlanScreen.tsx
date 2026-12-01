@@ -176,7 +176,8 @@ export function PlanScreen(p: Props) {
             </div>
           </div>
           <div className="plan-stage-video">
-            <BestVideo key={video.id} localPlayback={p.localPlayback} video={video} control={playerControl} />
+            {/* A plan added by link has no cover: fall back to a frame of the downloaded reference video */}
+            <BestVideo key={video.id} localPlayback={p.localPlayback} video={video.thumbnail ? video : { ...video, thumbnail: `/api/ideas/${encodeURIComponent(idea.id)}/reference-frame?t=0.5` }} control={playerControl} />
           </div>
           {/* Under the video: the link to watch the original */}
           <div className="tile-body plan-ref-info">

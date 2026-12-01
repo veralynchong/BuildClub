@@ -45,7 +45,7 @@ export const en = {
   'plan.board.intro': 'Drag a card to move it.',
   'plan.board.ofTarget': 'of {target}',
   'plan.board.targetReached': 'approved · target {target} reached',
-  'plan.board.targetMet': 'target reached',
+  'plan.board.targetMet': 'target met',
   'plan.board.approvedThisMonth': 'videos approved this month',
   'plan.board.postedThisMonth': '{n} posted this month',
   'plan.board.confirmAria': 'Confirm taking approval back',

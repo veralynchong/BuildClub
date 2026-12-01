@@ -124,8 +124,8 @@ export function ClientHome(p: Props) {
                     <small>{`/${target}`}</small>
                   </b>
                   <span>
-                    {t("home.overview.ringApproved")}<br />{t("home.dashboard.thisMonth")}
-                    {target > 0 && approved >= target && <><br />{t("plan.board.targetMet")}</>}
+                    {/* Two short lines fit inside the ring; the card title already says "This month" */}
+                    {t("home.overview.ringApproved")}<br />{target > 0 && approved >= target ? t("plan.board.targetMet") : t("home.dashboard.thisMonth")}
                   </span>
                 </div>
               </div>
