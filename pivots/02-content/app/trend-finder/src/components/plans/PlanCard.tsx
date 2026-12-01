@@ -34,7 +34,8 @@ export function PlanCardBody({
   const fromCap = followers ? t("find.res.cmpFollowers") : t("find.res.cmpUsual");
   return (
     <>
-      <Thumb video={v} />
+      {/* A plan added by link has no cover: show a frame of its downloaded reference video, as the plan page does */}
+      <Thumb video={v.thumbnail ? v : { ...v, thumbnail: `/api/ideas/${encodeURIComponent(idea.id)}/reference-frame?t=0.5` }} />
       <div className="board-card-body">
         {videoNo !== undefined && <span className="plans-card-videono">{t("plan.card.videoNo", { n: videoNo })}</span>}
         <strong className="plans-card-hook">{videoDisplayTitle(v)}</strong>
