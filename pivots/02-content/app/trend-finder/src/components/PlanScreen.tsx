@@ -6,12 +6,9 @@ import { dueLabel } from '../lib/dates'
 import type { Decision } from '../lib/memory'
 import { BestVideo } from './BestVideo'
 import type { PlayerControl } from './BestVideo'
-import { FromScript } from './FromScript'
 import { PlanHooks } from './PlanHooks'
-import { PlanScript } from './PlanScript'
-import { draftScript, savedScript, scriptOutOfDate } from '../lib/script'
-import { suggestedHooks } from '../lib/hooks'
-import { looksLikeInterview } from '../lib/shots'
+import { ShotStrip } from './plans/ShotStrip'
+import { editScriptLine, savedScript } from '../lib/script'
 import { lastSentBack } from '../lib/memory'
 import { ShotChecklist } from './ShotChecklist'
 import { CutPanel } from './CutPanel'
@@ -104,50 +101,8 @@ export function PlanScreen(p: Props) {
 
   const setShots = (next: Shot[]) => onChange({ shots: next })
 
-  // The script, written from the shot list (lib/script.ts). Old plans have none.
+  // The script, written from the shot list (lib/script.ts); its lines show on the shot cards. Old plans have none.
   const script = savedScript(idea.script)
-  const scriptStale = !!script && scriptOutOfDate(script, shots)
-  const [writing, setWriting] = useState(false)
-  const [scriptError, setScriptError] = useState('')
-  const scriptRequest = useRef({ sequence: 0, pending: false })
-  useEffect(() => {
-    const request = scriptRequest.current
-    request.sequence++
-    setScriptError('')
-    return () => { request.sequence++ }
-  }, [idea.id, shots, idea.script])
-  // Writing it again over the user's own changes asks first.
-  const [confirmFor, setConfirmFor] = useState<string | null>(null)
-  const confirmRewrite = confirmFor === idea.id
-  // "Script written", for the plan it was written for, until the shot list changes.
-  const [writtenFor, setWrittenFor] = useState<string | null>(null)
-  const writeScriptNow = async () => {
-    if (scriptRequest.current.pending) return
-    if (p.preparedScript) {
-      requestAnimationFrame(() => document.getElementById('plan-script')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
-      return
-    }
-    scriptRequest.current.pending = true
-    const request = ++scriptRequest.current.sequence
-    setConfirmFor(null)
-    setScriptError('')
-    setWriting(true)
-    try {
-      // Shot 1 says the picked hook; with none picked yet, the first suggested one.
-      const hook = shots[0]?.line?.trim() || suggestedHooks(shots, format, video, client)[0]?.text || ''
-      const next = await draftScript(idea.id, { shots, hook, client }, p.live, !!script?.edited)
-      if (request !== scriptRequest.current.sequence) return
-      onChange({ script: next })
-      setWrittenFor(idea.id)
-      requestAnimationFrame(() => document.getElementById('plan-script')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
-    } catch (error) {
-      if (request === scriptRequest.current.sequence) setScriptError(error instanceof Error ? error.message : t('plan.sb.err.write'))
-    } finally {
-      scriptRequest.current.pending = false
-      setWriting(false)
-    }
-  }
-  const askWriteScript = () => (script?.edited ? setConfirmFor(idea.id) : void writeScriptNow())
   const updateShot = (i: number, patch: Partial<Shot>) => setShots(shots.map((s, j) => (j === i ? { ...s, ...patch } : s)))
 
   return (
@@ -156,13 +111,13 @@ export function PlanScreen(p: Props) {
         {/* Left: the video on a navy stage, big enough to watch while planning. Sticky on wide screens. */}
         <aside className="plan-stage" aria-label={t('plan.screen.tab.video')}>
           <div className="plan-stage-top">
-            <button className="link-btn" onClick={onBack}>
+            <button className="link-btn plan-stage-back" onClick={onBack}>
               {t('plan.screen.back', { label: p.backLabel })}
             </button>
-            {/* The stage's header: the video's title, its account, then followers → views */}
+            {/* The stage's header, laid out like the Find ideas card (1 Dec 2026): one-line title, usual → views,
+                then a ruled row with the account (left) and the Watch link (right). */}
             <div className="plan-stage-head">
-              <h2 className="plan-stage-title">{videoDisplayTitle(video)}</h2>
-              <span className="plan-stage-handle">{video.handle}</span>
+              <h2 className="plan-stage-title" title={videoDisplayTitle(video)}>{videoDisplayTitle(video)}</h2>
               <span className="best-compare tile-cmp plan-stage-cmp">
                 <span className="cmp-num cmp-from">{cmp.base > 0 ? compact(cmp.base) : '–'}</span>
                 <span className="cmp-arrow" aria-hidden="true">→</span>
@@ -171,18 +126,18 @@ export function PlanScreen(p: Props) {
                 <span />
                 <span className="cmp-cap">{t('find.tile.cmpViews')}</span>
               </span>
+              <div className="tile-foot plan-stage-foot">
+                <span className="tile-meta plan-stage-handle">{video.handle}</span>
+                {video.url && (
+                  <a className="tile-link link-btn" href={video.url} target="_blank" rel="noreferrer">
+                    {t('find.watchOn', { platform: platformName[video.platform] })} ↗
+                  </a>
+                )}
+              </div>
             </div>
           </div>
           <div className="plan-stage-video">
             <BestVideo key={video.id} localPlayback={p.localPlayback} video={video} control={playerControl} />
-          </div>
-          {/* Under the video: the link to watch the original */}
-          <div className="tile-body plan-ref-info">
-            {video.url && (
-              <a className="tile-link link-btn" href={video.url} target="_blank" rel="noreferrer">
-                {t('find.watchOn', { platform: platformName[video.platform] })} ↗
-              </a>
-            )}
           </div>
         </aside>
 
@@ -199,6 +154,8 @@ export function PlanScreen(p: Props) {
             shots={shots}
             editable={editable}
             onShots={setShots}
+            frameSrc={p.localPlayback}
+            poster={video.thumbnail}
           />
 
           <section className="plan-sec" aria-labelledby="plan-shots-title">
@@ -230,64 +187,30 @@ export function PlanScreen(p: Props) {
                 </p>
               )
             })()}
-            {/* Shots as numbered storyboard frames; they wrap into rows. "+ Add a shot" is the last tile. */}
-            <ol className="shot-frames">
-              {shots.map((s, i) => (
-                <li key={i} className={`shot-frame${i === addedAt ? ' shot-added' : ''}`}>
-                  <span className="shot-no">{t('plan.screen.shotNo', { n: i + 1 })}</span>
-                  {editable ? (
-                    <>
-                      {/* Just "Shot n" and what it is. Timing and camera are set on the planning board. */}
-                      <textarea
-                        id={`shot-desc-${i}`}
-                        className="shot-frame-text"
-                        rows={2}
-                        aria-label={t('plan.screen.shotWhat', { n: i + 1 })}
-                        value={s.shot}
-                        placeholder={t('plan.screen.whatWeFilm')}
-                        onChange={(e) => updateShot(i, { shot: e.target.value })}
-                        // One line per shot, like the old single-line field: Enter doesn't add a line break.
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') e.preventDefault()
-                        }}
-                      />
-                      {shotComment(i)}
-                      <button
-                        type="button"
-                        className="icon-btn shot-frame-x"
-                        aria-label={t('plan.screen.removeShot', { n: i + 1 })}
-                        onClick={() => {
-                          setRemoved({ shot: s, index: i })
-                          setAddedAt(null)
-                          setShots(shots.filter((_, j) => j !== i))
-                        }}
-                      >
-                        ✕
-                      </button>
-                    </>
-                  ) : (
-                    <span className="shot-frame-read">
-                      {s.shot}
-                      {shotComment(i)}
-                    </span>
-                  )}
-                </li>
-              ))}
-              {editable && (
-                <li className="shot-frame-add-slot" role="none">
-                  <button
-                    type="button"
-                    className="shot-frame-add"
-                    onClick={() => {
-                      setAddedAt(shots.length)
-                      setShots([...shots, { id: newShotId(), time: '', shot: '' }])
-                    }}
-                  >
-                    {t('plan.screen.addShot')}
-                  </button>
-                </li>
-              )}
-            </ol>
+            {/* Shots and script in one strip of picture cards (ShotStrip, 1 Dec 2026). */}
+            <ShotStrip
+              shots={shots}
+              script={script}
+              editable={editable}
+              frameSrc={p.localPlayback}
+              poster={video.thumbnail}
+              addedAt={addedAt}
+              comment={shotComment}
+              onShot={updateShot}
+              onLine={(i, patch) => {
+                if (!script) return
+                onChange({ script: editScriptLine(script, i, patch) })
+              }}
+              onRemove={(i) => {
+                setRemoved({ shot: shots[i], index: i })
+                setAddedAt(null)
+                setShots(shots.filter((_, j) => j !== i))
+              }}
+              onAdd={() => {
+                setAddedAt(shots.length)
+                setShots([...shots, { id: newShotId(), time: '', shot: '' }])
+              }}
+            />
             {editable && (
               <div className="plan-tools">
                 {editable && removed && (
@@ -304,54 +227,12 @@ export function PlanScreen(p: Props) {
                     {t('plan.screen.undoRemove')}
                   </button>
                 )}
-                {editable && (
-                  <FromScript
-                    key={`script-${idea.id}`}
-                    shots={shots}
-                    interviewGuess={looksLikeInterview(format.name, format.why.concept, format.why.format)}
-                    onShots={(next) => {
-                      setRemoved(null)
-                      setAddedAt(null)
-                      setShots(next)
-                    }}
-                  />
-                )}
-                {/* Write the script from the finished shot list (lib/script.ts); it shows under the shot list. */}
-                {editable && (
-                  <button type="button" className="btn btn-ghost" disabled={shots.length === 0 || writing} onClick={askWriteScript}>
-                    {writing ? t('plan.script.writing') : script ? t('plan.script.rewrite') : t('plan.script.write')}
-                  </button>
-                )}
-                {editable && writtenFor === idea.id && script && !scriptStale && !confirmRewrite && (
-                  <span className="small muted" role="status">
-                    {t('plan.script.written')}
-                  </span>
-                )}
-                {editable && confirmRewrite && (
-                  <p className="plan-script-confirm" role="alert">
-                    <span className="small">{t('plan.script.replaceQ')}</span>
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => void writeScriptNow()}>
-                      {t('plan.script.replace')}
-                    </button>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmFor(null)}>
-                      {t('plan.script.keep')}
-                    </button>
-                  </p>
-                )}
+                {/* "Add your own script" and "Write the script again" were removed here (1 Dec 2026). */}
               </div>
             )}
           </section>
 
-          {scriptError && <p className="error" role="alert">{scriptError}</p>}
-          {script && (
-            <PlanScript
-              script={script}
-              stale={scriptStale}
-              editable={editable}
-              onChange={(next) => { scriptRequest.current.sequence++; onChange({ script: next }) }}
-              onRewrite={writing ? undefined : askWriteScript}
-            />
-          )}
+          {/* The script's lines show on the shot cards (ShotStrip); there is no separate script or rewrite here. */}
 
           {/* Production: once the plan is approved, footage takes, the video (made on the canvas) and publishing. */}
           {idea.status === 'approved' && (

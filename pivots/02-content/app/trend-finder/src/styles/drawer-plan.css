@@ -379,3 +379,128 @@
 .script-frame .script-onscreen { min-height: calc(1lh + 2 * var(--space-xs)); }
 .plan-script-stale { margin-top: 0; }
 .plan-script-confirm { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin: 0; }
+
+/* Open plan stage text laid out like the Find ideas card (1 Dec 2026): one-line serif title, bold serif numbers with
+   14px bold captions, then a ruled row with the account (left) and the Watch link (right). Navy-stage colours. */
+:root[data-ui="altitude"] .plan-stage .plan-stage-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-wrap: nowrap; max-width: 100%; }
+:root[data-ui="altitude"] .plan-stage-head { min-width: 0; width: 100%; }
+:root[data-ui="altitude"] .plan-stage .plan-stage-cmp { margin-top: var(--space-base); padding-block: 16px; }
+:root[data-ui="altitude"] .plan-stage .tile-cmp :is(.cmp-from, .cmp-to) { font-weight: 600; }
+:root[data-ui="altitude"] .plan-stage :is(.tile-cmp .cmp-cap, .plan-stage-handle) { font-size: var(--text-ms); font-weight: 600; color: var(--sky); white-space: nowrap; }
+:root[data-ui="altitude"] .plan-stage .plan-stage-foot { margin-top: 8px; padding-top: 12px; border-top-color: var(--navy-dot); }
+:root[data-ui="altitude"] .plan-stage .plan-stage-handle { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* Video sits on the left of the stage; "Back to plans" in white. */
+:root[data-ui="altitude"] .plan-stage .plan-stage-video { justify-items: start; }
+:root[data-ui="altitude"] .plan-stage .plan-stage-back { color: var(--on-navy); }
+/* All the blue (sky) text on the stage at 16px: captions, account and the Watch link. */
+:root[data-ui="altitude"] .plan-stage :is(.tile-cmp .cmp-cap, .plan-stage-handle, .plan-stage-foot .tile-link) { font-size: var(--text-body); }
+
+/* Shot strip (ShotStrip.tsx, 1 Dec 2026): shots and script as one row of picture cards. Wraps on narrow panels. */
+:root[data-ui="altitude"] .shot-strip {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-base);
+}
+:root[data-ui="altitude"] .ss-card {
+  display: grid; grid-template-rows: auto 1fr; min-width: 0; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+}
+:root[data-ui="altitude"] .ss-frame { position: relative; aspect-ratio: 3 / 4; background: var(--surface-2); }
+:root[data-ui="altitude"] .ss-frame :is(video, img) { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+:root[data-ui="altitude"] .ss-time {
+  position: absolute; left: 8px; bottom: 8px; padding: 2px 6px; border-radius: var(--radius-xs, 6px);
+  font: 500 var(--text-2xs)/1.4 var(--font-mono); color: #fff; background: color-mix(in srgb, var(--navy, #060a47) 78%, transparent);
+}
+:root[data-ui="altitude"] .ss-remove {
+  position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
+  border: 0; border-radius: var(--radius-pill); cursor: pointer; font-size: 12px;
+  color: #fff; background: color-mix(in srgb, var(--navy, #060a47) 60%, transparent); opacity: 0; transition: opacity var(--dur-fast) var(--ease);
+}
+:root[data-ui="altitude"] .ss-card:is(:hover, :focus-within) .ss-remove { opacity: 1; }
+:root[data-ui="altitude"] .ss-remove:focus-visible { opacity: 1; outline: none; box-shadow: var(--focus-ring); }
+:root[data-ui="altitude"] .ss-body { display: grid; align-content: start; gap: 6px; padding: var(--space-base); min-width: 0; }
+:root[data-ui="altitude"] .ss-title { font: 600 var(--text-body)/1.25 var(--font-serif); letter-spacing: -0.01em; color: var(--ink); }
+:root[data-ui="altitude"] .ss-say { font-size: var(--text-ms); line-height: 1.4; color: var(--muted); }
+:root[data-ui="altitude"] .ss-onscreen { font-size: var(--text-xs, 12px); line-height: 1.4; color: var(--label); }
+/* Click-to-edit: looks like plain text until hovered or clicked. */
+:root[data-ui="altitude"] .ss-edit {
+  all: unset; box-sizing: border-box; display: block; width: 100%; margin: -2px -4px; padding: 2px 4px; border-radius: var(--radius-xs, 6px);
+  cursor: text; overflow-wrap: anywhere; transition: background var(--dur-fast) var(--ease);
+}
+:root[data-ui="altitude"] .ss-edit.ss-title { font: 600 var(--text-body)/1.25 var(--font-serif); color: var(--ink); }
+:root[data-ui="altitude"] .ss-edit.ss-say { font-size: var(--text-ms); line-height: 1.4; color: var(--muted); }
+:root[data-ui="altitude"] .ss-edit:hover { background: var(--surface-2); }
+:root[data-ui="altitude"] .ss-edit:focus-visible { box-shadow: var(--focus-ring); }
+:root[data-ui="altitude"] .ss-input {
+  width: 100%; box-sizing: border-box; resize: vertical; padding: 6px 8px; border: 1px solid var(--accent); border-radius: var(--radius-xs, 6px);
+  background: var(--surface); font-family: var(--font-sans); font-weight: 400; font-size: var(--text-ms); line-height: 1.4; color: var(--ink);
+}
+:root[data-ui="altitude"] .ss-placeholder { color: var(--muted); font-family: var(--font-sans); font-weight: 400; font-size: var(--text-ms); }
+:root[data-ui="altitude"] .ss-card .shot-comment { font-size: var(--text-xs, 12px); }
+:root[data-ui="altitude"] .ss-add-slot { display: grid; }
+:root[data-ui="altitude"] .ss-add {
+  min-height: 200px; border: 1px dashed var(--line-strong); border-radius: var(--radius); background: transparent;
+  color: var(--label); font: 500 var(--text-ms) var(--font-sans); cursor: pointer;
+}
+:root[data-ui="altitude"] .ss-add:hover { background: var(--surface-2); }
+
+/* Suggested hooks as a pick-one list (PlanHooks, 1 Dec 2026, option A): rows with a round check, the picked one
+   outlined in blue with a ✓; a "Write your own hook…" row last; shot 1's frame with the hook on the right. */
+:root[data-ui="altitude"] .hook-pick { display: grid; gap: var(--space-3xl, 24px); align-items: start; max-width: 960px; }
+:root[data-ui="altitude"] .hook-pick.has-preview { grid-template-columns: minmax(0, 1fr) 160px; }
+@media (max-width: 760px) { :root[data-ui="altitude"] .hook-pick.has-preview { grid-template-columns: 1fr; } :root[data-ui="altitude"] .hook-preview { display: none; } }
+:root[data-ui="altitude"] .hook-rows { display: grid; gap: 10px; }
+:root[data-ui="altitude"] .hook-row {
+  all: unset; box-sizing: border-box; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 14px; align-items: center;
+  padding: 16px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+:root[data-ui="altitude"] .hook-row:hover:not(:disabled) { border-color: var(--line-strong); }
+:root[data-ui="altitude"] .hook-row:focus-visible { box-shadow: var(--focus-ring); }
+:root[data-ui="altitude"] .hook-row:disabled { cursor: default; }
+:root[data-ui="altitude"] .hook-row.is-picked { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 12%, transparent); }
+:root[data-ui="altitude"] .hook-check { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line-strong); display: grid; place-items: center; }
+:root[data-ui="altitude"] .hook-row.is-picked .hook-check { background: var(--blue); border-color: var(--blue); }
+:root[data-ui="altitude"] .hook-row.is-picked .hook-check::after {
+  content: ""; width: 9px; height: 5px; border: 2px solid #fff; border-top: 0; border-right: 0; transform: translateY(-1px) rotate(-45deg);
+}
+:root[data-ui="altitude"] .hook-row-main { display: grid; gap: 6px; justify-items: start; min-width: 0; }
+:root[data-ui="altitude"] .hook-row-text { font: 400 var(--text-lg)/1.3 var(--font-serif); letter-spacing: -0.01em; color: var(--ink); overflow-wrap: anywhere; }
+:root[data-ui="altitude"] .hook-row-own { border-style: dashed; cursor: text; padding-block: 12px; }
+:root[data-ui="altitude"] .hook-row-own .hook-check { border-style: dashed; }
+:root[data-ui="altitude"] .hook-own-input {
+  all: unset; min-width: 0; font: 400 var(--text-body)/1.4 var(--font-sans); color: var(--ink);
+}
+:root[data-ui="altitude"] .hook-own-input::placeholder { color: var(--muted); }
+:root[data-ui="altitude"] .hook-row-own:focus-within { border-style: solid; border-color: var(--accent); }
+:root[data-ui="altitude"] .hook-preview { margin: 0; display: grid; gap: 6px; justify-items: center; }
+:root[data-ui="altitude"] .hook-preview-frame { position: relative; width: 160px; aspect-ratio: 9 / 16; border-radius: var(--radius); overflow: hidden; background: var(--surface-2); }
+:root[data-ui="altitude"] .hook-preview-frame :is(video, img) { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+:root[data-ui="altitude"] .hook-preview-text {
+  position: absolute; left: 8%; right: 8%; top: 14%; text-align: center;
+  font: 800 15px/1.25 var(--font-sans); color: #fff; -webkit-text-stroke: 0.6px #000; text-shadow: 0 2px 6px rgb(0 0 0 / 0.6);
+}
+:root[data-ui="altitude"] .hook-preview figcaption { font-size: var(--text-xs, 12px); color: var(--muted); }
+/* Shot strip: at most 4 cards per row (each at least 150px, so narrow panels still drop to 3, 2 or 1). */
+:root[data-ui="altitude"] .shot-strip { grid-template-columns: repeat(auto-fill, minmax(max(150px, calc((100% - 3 * var(--space-base)) / 4)), 1fr)); }
+/* Shot number on each card's frame, top left. */
+:root[data-ui="altitude"] .ss-no {
+  position: absolute; left: 8px; top: 8px; display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; box-sizing: border-box;
+  border-radius: var(--radius-pill); background: var(--blue); color: #fff; font: 700 var(--text-ms)/1 var(--font-sans); font-variant-numeric: tabular-nums;
+}
+/* Shot card text at least 16px: the line (subtitle), the time pill and the on-screen note. */
+:root[data-ui="altitude"] :is(.ss-say, .ss-edit.ss-say, .ss-onscreen, .ss-input, .ss-placeholder) { font-size: var(--text-body); }
+:root[data-ui="altitude"] .ss-time { font-size: var(--text-body); line-height: 1.3; padding: 3px 8px; }
+:root[data-ui="altitude"] .ss-no { font-size: var(--text-body); min-width: 30px; height: 30px; }
+/* Open plan right side centred: 48px on the left and right, hooks and shots fill the width between (1 Dec 2026). */
+@media (min-width: 761px) {
+  :root[data-ui="altitude"] .plan-panel { padding-left: 48px; padding-right: 48px; }
+}
+:root[data-ui="altitude"] .hook-pick { max-width: none; }
+/* Shot card title like the Find ideas card title: 18px serif, regular weight. The line under it stays 16px. */
+:root[data-ui="altitude"] :is(.ss-title, .ss-edit.ss-title) { font-size: var(--text-lg); font-weight: 400; line-height: 1.3; letter-spacing: -0.01em; }
+/* Hook feeling tags use the Research "Video 1" pill design (1 Dec 2026): full pill, 16px Manrope semibold, 4px 10px,
+   normal case. Each feeling keeps its own colour pair. */
+:root[data-ui="altitude"] .hook-pick .hook-emo {
+  display: inline-block; width: max-content; padding: 4px 10px; border-radius: 999px;
+  font: 600 var(--text-body)/24px var(--font-sans); letter-spacing: normal; text-transform: none;
+}
