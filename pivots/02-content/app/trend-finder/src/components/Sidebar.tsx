@@ -5,7 +5,6 @@ import type { Workspace } from '../state'
 import { useApp } from '../lib/appContext'
 import { t } from '../lib/i18n'
 import { useElapsed } from '../lib/useElapsed'
-import { PlayMarkTicker } from './PlayMarkLoader'
 
 export type View =
   | 'overview'
@@ -171,12 +170,12 @@ function ClientSwitcher({ clients, workspace, setWorkspace, onAddClient, compact
   )
 }
 
-// A background search's progress: a spinner and the seconds so far, with the full sentence for screen readers.
+// A background search's progress: a pulsing blue dot and the seconds so far, with the full sentence for screen readers.
 function SearchTicker({ q, startedAt }: { q: string; startedAt: number }) {
   const seconds = useElapsed(startedAt)
   return (
     <span className="side-search" role="status" aria-label={t('find.bg.status', { query: q })}>
-      <PlayMarkTicker startedAt={startedAt} seconds={seconds} />
+      <span className="side-search-dot" aria-hidden="true" />
       <span aria-hidden="true">{t('find.bg.seconds', { seconds })}</span>
     </span>
   )

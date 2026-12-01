@@ -67,7 +67,6 @@ import {
 import { buildChipGroups, clientTopic, pulseFrom } from './lib/clientChips'
 import type { Pulse } from './lib/clientChips'
 import { isOnSearchPage } from './lib/searchStatus'
-import { useSearchResolve } from './lib/useSearchResolve'
 import { LiveLoading } from './components/LiveLoading'
 import { SearchToast, type SearchNotice } from './components/SearchToast'
 import { SavedToast } from './components/find/SavedStrip'
@@ -1654,10 +1653,9 @@ export default function App() {
   const onSearchPage = view === 'search' || view === 'results'
   const loadingCard =
     searching && workspace !== 'all' && client !== NO_CLIENT && searching.clientId === client.id && onSearchPage ? searching : null
-  // The card ending while its page is still open, with no error, means the results are in: a failed search sets
-  // its error in the same update, and the switch to the results screen may land a moment later (a view transition).
-  const resolving = useSearchResolve(loadingCard, !searching && !searchError && onSearchPage)
-  const cardSearch = loadingCard ?? (resolving && resolving.card.clientId === client.id && onSearchPage ? resolving.card : null)
+  // The loading card shows only while the search runs; results replace it straight away (the play mark's ~2s
+  // resolve was removed with the pixel animation, 1 Dec 2026).
+  const cardSearch = loadingCard
 
   // Client accounts aren't live yet (see ClientPortal), so a saved client login goes back to the login screen.
   const guideNavigate = useRef<(target: GuidedState) => Promise<boolean>>(async () => false)
@@ -1977,7 +1975,6 @@ export default function App() {
             <LiveLoading
               query={cardSearch.q}
               startedAt={cardSearch.startedAt}
-              resolvedAt={loadingCard ? null : (resolving?.at ?? null)}
               title={
                 cardSearch.step
                   ? `${cardSearch.step}…`
