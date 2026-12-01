@@ -72,7 +72,7 @@ export function ShotClips({ shots, project, sources, error, gens, takes, planId,
               <div className="cv-ed-shot-head">
                 <Icon name="film" size={12} />
                 <b>{t('editor.clip.shot', { n: i + 1 })}</b>
-                {shot.shot && <span className="cv-ed-shot-desc">{shot.shot}</span>}
+                {shot.shot && shot.shot.trim().toLowerCase() !== t('editor.clip.shot', { n: i + 1 }).toLowerCase() && <span className="cv-ed-shot-desc">{shot.shot}</span>}
                 {canUpload && (
                   <label className="cv-ed-ib cv-ed-ib-sm cv-ed-upload" title={t(mine.length === 0 ? 'editor.shots.upload' : 'editor.shots.uploadMore')}>
                     <Icon name="upload" />

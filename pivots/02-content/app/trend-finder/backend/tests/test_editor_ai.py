@@ -343,7 +343,7 @@ def test_chat_rules_edge_cases(client):
     for message, ops in cases.items():
         r = chat(client, message).json()
         assert r["ops"] == ops, message
-    assert chat(client, "Remove the pauses and filler words").json()["reply"] == "Removing the pauses."
+    assert chat(client, "Remove the pauses and filler words").json()["reply"] == "Removed the pauses."
 
 
 def test_chat_check_says_when_a_move_goes_nowhere_and_survives_a_long_note(client, monkeypatch):
