@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Client, Format, SavedIdea, Shot, Video } from '../types'
 import { useApp, useManagerName } from '../lib/appContext'
 import { compareOf, compact, platformName } from '../lib/metrics'
@@ -10,9 +10,6 @@ import { PlanHooks } from './PlanHooks'
 import { ShotStrip } from './plans/ShotStrip'
 import { editScriptLine, savedScript } from '../lib/script'
 import { lastSentBack } from '../lib/memory'
-import { ShotChecklist } from './ShotChecklist'
-import { CutPanel } from './CutPanel'
-import { PublishPanel } from './publish/PublishPanel'
 import { newShotId } from '../lib/storyboard'
 import { t } from '../lib/i18n'
 import { videoDisplayTitle } from '../lib/videoTitle'
@@ -49,14 +46,6 @@ export function PlanScreen(p: Props) {
   const canDecide = useApp().role === 'manager'
   // Last removed shot, so an accidental ✕ can be undone.
   const [removed, setRemoved] = useState<{ shot: Shot; index: number } | null>(null)
-  // Counts every report from the checklist (a take added, removed or re-chosen), for the video panel's stale check.
-  const [takesRevision, setTakesRevision] = useState(0)
-  useEffect(() => {
-    setTakesRevision(0)
-  }, [idea.id])
-  const onTakesProgress = useCallback(() => {
-    setTakesRevision((r) => r + 1)
-  }, [])
   // Index of a shot just added with "+ Add a shot", so only that row plays its enter animation.
   const [addedAt, setAddedAt] = useState<number | null>(null)
   // Deciding on a waiting plan: approve with changes or send back both need a comment.
@@ -234,14 +223,7 @@ export function PlanScreen(p: Props) {
 
           {/* The script's lines show on the shot cards (ShotStrip); there is no separate script or rewrite here. */}
 
-          {/* Production: once the plan is approved, footage takes, the video (made on the canvas) and publishing. */}
-          {idea.status === 'approved' && (
-            <>
-              <ShotChecklist key={idea.id} ideaId={idea.id} status={idea.status} shots={shots} onProgress={onTakesProgress} />
-              <CutPanel key={`cut-${idea.id}`} ideaId={idea.id} status={idea.status} shotCount={shots.length} takesRevision={takesRevision} onOpenCanvas={onOpenCanvas} />
-              {!p.preparedScript && <PublishPanel key={`pub-${idea.id}`} ideaId={idea.id} status={idea.status} shotCount={shots.length} />}
-            </>
-          )}
+          {/* Shot checklist, The video and publishing were removed from Open plan (1 Dec 2026). */}
 
           {idea.status === 'rejected' && (
             <section className="block">
