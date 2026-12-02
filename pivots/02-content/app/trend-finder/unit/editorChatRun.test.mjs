@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createChatRunner, aiLabel } from '../src/lib/editor/chatRun.ts'
+import { createChatRunner, aiLabel, suggestNext } from '../src/lib/editor/chatRun.ts'
 import { NotReady } from '../src/lib/editor/aiApi.ts'
 import { speechKey } from '../src/lib/editor/aiEdit.ts'
 import { emptyHistory, lastAi, record, undo } from '../src/lib/editor/history.ts'
@@ -235,4 +235,122 @@ test('speech captions are made again for the new clips in the same step', async 
   assert.equal(r2.status, 'applied')
   assert.equal(ed2.project.clips.length, 1)
   assert.match(r2.skipped.join(' '), /captions/i)
+})
+
+test('a no-op shows only the outcome line, not the "doing it now" sentence; a real change keeps the reply', async () => {
+  const p = project([clip('c1', 0, 5)])
+  const noPauses = await editor(p, { chat: async () => ({ source: 'ai', reply: 'Removing the pauses now.', ops: [{ op: 'remove_pauses' }] }) }).runner.send('x')
+  assert.equal(noPauses.status, 'unchanged')
+  assert.equal(noPauses.reply, '')
+  assert.deepEqual(noPauses.skipped, ['No pauses found.'])
+  const noSpeech = await editor(p, { chat: async () => ({ source: 'ai', reply: 'Adding captions now.', ops: [{ op: 'add_captions' }] }) }).runner.send('x')
+  assert.equal(noSpeech.reply, '')
+  assert.deepEqual(noSpeech.skipped, ['No speech to caption.'])
+  const under = await editor(p, { chat: async () => ({ source: 'ai', reply: "I'll fit it to 15 seconds.", ops: [{ op: 'fit_length', seconds: 15 }] }) }).runner.send('x')
+  assert.equal(under.reply, '')
+  assert.deepEqual(under.done, ['Already under 15 s.'])
+  // nothing to do and nothing said (an unsupported request): the AI's own sentence stays
+  const none = await editor(p, { chat: async () => ({ source: 'ai', reply: "I can't do that yet.", ops: [] }) }).runner.send('x')
+  assert.equal(none.reply, "I can't do that yet.")
+  // a change keeps the reply
+  const changed = await editor(p, { chat: async () => ({ source: 'ai', reply: 'Removing clip 1.', ops: [{ op: 'remove_clip', index: 1 }] }) }).runner.send('x')
+  assert.equal(changed.status, 'applied')
+  assert.equal(changed.reply, 'Removing clip 1.')
+})
+
+test('first_cut names the shots it left out and why, in one sentence', async () => {
+  const log = [
+    { kind: 'skip', text: '', shot: 1, at: 0, why: 'none' },
+    { kind: 'skip', text: '', shot: 3, at: 4, why: 'short' },
+    { kind: 'limit', text: '', shot: 5, at: 9 },
+  ]
+  const ed = editor(project([]), {
+    chat: async () => ({ source: 'ai', reply: 'Making the first cut.', ops: [{ op: 'first_cut' }] }),
+    firstCut: async () => ({ ...cutOf([clip('x1', 0, 4)]), log }),
+  })
+  const r = await ed.runner.send('make a first cut')
+  assert.equal(r.status, 'applied')
+  assert.equal(r.done.length, 1)
+  assert.equal(r.done[0], 'Built a first cut from your takes. Left out Shot 1 (it has no footage left), Shot 3 (its take is too short), Shot 5 and the ones after it (the reel is full).')
+  // nothing left out: the line is unchanged
+  const ed2 = editor(project([]), {
+    chat: async () => ({ source: 'ai', reply: 'x', ops: [{ op: 'first_cut' }] }),
+    firstCut: async () => cutOf([clip('x1', 0, 4)]),
+  })
+  assert.deepEqual((await ed2.runner.send('x')).done, ['Built a first cut from your takes.'])
+})
+
+test('steps: one line per op that changed the timeline, with the clip numbers the person said', async () => {
+  const ed = editor(project([clip('c1', 0, 5), clip('c2', 0, 5), clip('c3', 0, 5)]), {
+    chat: async () => ({ source: 'rules', reply: 'ok', ops: [{ op: 'remove_clip', index: 9 }, { op: 'move_clip', from: 3, to: 1 }, { op: 'remove_clip', index: 2 }, { op: 'fit_length', seconds: 60 }] }),
+  })
+  const r = await ed.runner.send('x')
+  assert.equal(r.status, 'applied')
+  assert.deepEqual(r.steps, ['Moved clip 3', 'Removed clip 2']) // nothing for the missing clip 9 or the length it already had
+  assert.deepEqual(r.notes, ['Already under 60 s.'])
+  assert.match(r.skipped.join(' '), /No clip 9/)
+})
+
+test('steps: a first cut names what it did, and the shots it left out become a note', async () => {
+  const cut = { ...cutOf([clip('x1', 0, 5)]), log: [{ kind: 'skip', why: 'short', shot: 2 }] }
+  const ed = editor(project([]), { chat: async () => ({ source: 'rules', reply: 'Cutting', ops: [{ op: 'first_cut' }] }), firstCut: async () => cut })
+  const r = await ed.runner.send('make the first cut')
+  assert.deepEqual(r.steps, ['Picked the best take for each shot'])
+  assert.equal(r.notes.length, 1)
+  assert.match(r.notes[0], /Shot 2/)
+  const none = await editor(project([]), { chat: async () => ({ source: 'rules', reply: 'x', ops: [{ op: 'first_cut' }] }) }).runner.send('first cut')
+  assert.equal(none.steps, undefined) // nothing ran, nothing to list
+})
+
+// ---- the suggestion chip: only an op that would change the timeline now ----
+const fakeF = (over = {}) => ({
+  chat: async () => ({ source: 'rules', reply: 'ok', ops: [] }),
+  firstCut: async () => cutOf([]),
+  suggestions: async () => ({ cleanup: [] }),
+  keeps: async () => [],
+  captions: async () => ({ status: 'none', entries: [] }),
+  ...over,
+})
+
+test('chip: no clips suggests the first cut', async () => {
+  assert.equal(await suggestNext(project([]), fakeF()), 'firstCut')
+  assert.equal(await suggestNext(project([]), fakeF(), ['firstCut']), null)
+})
+
+test('chip: a 4 s timeline with nothing to do offers nothing (no "under 15 seconds")', async () => {
+  assert.equal(await suggestNext(project([clip('a', 0, 4)]), fakeF()), null)
+})
+
+test('chip: over 15 s offers "short"; at most 15 s does not', async () => {
+  assert.equal(await suggestNext(project([clip('a', 0, 10), clip('b', 0, 10)]), fakeF()), 'short')
+  assert.equal(await suggestNext(project([clip('a', 0, 10), clip('b', 0, 5)]), fakeF()), null)
+})
+
+test('chip: pauses are suggested only when remove_pauses would cut them', async () => {
+  const p = project([clip('a', 0, 6)])
+  const withPauses = fakeF({ suggestions: async () => ({ cleanup: [{ type: 'silence', start: 2, end: 3 }] }), keeps: async () => [[0, 2], [3, 6]] })
+  assert.equal(await suggestNext(p, withPauses), 'pauses')
+  // a pause is reported but the cut would leave the clip whole: the op says "No pauses found", so no chip
+  const whole = fakeF({ suggestions: async () => ({ cleanup: [{ type: 'silence', start: 2, end: 2.1 }] }), keeps: async () => [[0, 6]] })
+  assert.equal(await suggestNext(p, whole), null)
+  assert.equal(await suggestNext(p, withPauses, ['pauses']), null)
+})
+
+test('chip: speech without captions suggests captions; made captions or no speech do not', async () => {
+  const p = project([clip('a', 0, 6)])
+  const speech = fakeF({ captions: async () => ({ status: 'ok', entries: [{ id: 'k', start: 0, end: 1, text: 'hi' }] }) })
+  assert.equal(await suggestNext(p, speech), 'captions')
+  assert.equal(await suggestNext(p, fakeF()), null) // "No speech to caption."
+  const done = { ...p, captions: { enabled: true, source: 'speech', speech: [], speechKey: speechKey(p) } }
+  assert.equal(await suggestNext(done, speech), null)
+})
+
+test('chip: a reply reports which ops ran, and the chip follows the timeline after it and after Revert', async () => {
+  const ed = editor(project([clip('c1', 0, 10), clip('c2', 0, 10)]), { chat: async () => ({ source: 'rules', reply: 'Fitting', ops: [{ op: 'fit_length', seconds: 15 }] }) })
+  assert.equal(await suggestNext(ed.project, fakeF()), 'short')
+  const r = await ed.runner.send('under 15')
+  assert.deepEqual(r.ran, ['fit_length'])
+  assert.equal(await suggestNext(ed.project, fakeF()), null) // 15 s now
+  ed.revert()
+  assert.equal(await suggestNext(ed.project, fakeF()), 'short') // Revert brings it back
 })

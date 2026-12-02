@@ -1,5 +1,5 @@
-// P2: the editor's AI chat. Type a sentence, the timeline changes; Revert undoes it; unsupported and no-takes asks leave it alone;
-// the result exports. Zero cost: the backend has no key and all budgets 0, so the chat answers from its rules fallback.
+// P2: the editor's AI chat (the left column, open from the start). Type a sentence, the timeline changes and the reply lists one
+// "✓" step per op that ran; Revert undoes it; unsupported and no-takes asks leave it alone; the result exports. Zero cost: the backend has no key and all budgets 0, so the chat answers from its rules fallback.
 // Run (repo root, after `npm run build` in the app):
 //   REMOTION_PORT=8799 bash bin/isolated-backend.sh 8798 --user test@example.com:pw-for-e2e --state <scratch dir>
 //   bash pivots/02-content/app/trend-finder/e2e/make-fixtures.sh <fixtures dir>
@@ -37,7 +37,7 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
     const send = page.getByRole('button', { name: 'Send', exact: true })
     if (dbl) await send.dblclick(); else await send.click()
     await page.waitForFunction((k) => document.querySelectorAll('.cv-ed-chat-msg[data-who="ai"]').length > k, before, { timeout: 120000 })
-    await page.waitForFunction(() => !document.querySelector('.cv-ed-chat-form button[type="submit"]')?.textContent?.includes('Editing'), null, { timeout: 120000 })
+    await page.waitForFunction(() => !document.querySelector('.cv-ed-chat-form input')?.readOnly, null, { timeout: 120000 })
     await L.sleep(1200)
     return aiMsgs().last().innerText()
   }
@@ -52,24 +52,28 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
     await L.sleep(800)
   }
   const clips = () => page.locator('.cv-ed-clip').count()
+  const steps = () => aiMsgs().last().locator('.cv-ed-chat-step').allInnerTexts()
+  const chip = () => page.locator('.cv-ed-chat-suggest button').allInnerTexts()
   try {
     await L.login(page)
     await L.seed(page, { ideaId: ID })
     await openVideoEdit()
 
-    // The chat is the third left tab; Shots stays the default.
-    const tabs = await page.locator('.cv-ed-ptabs [role="tab"]').allInnerTexts()
-    L.ok('left tabs: Shots default, AI chat third', tabs.length === 3 && tabs[2] === 'AI chat' && (await page.locator('#cv-ed-ltab-shots').getAttribute('aria-selected')) === 'true', tabs.join(' | '))
-    await page.getByRole('tab', { name: 'AI chat' }).click()
+    // No left tabs: the chat is the left column. The right column opens on Footage, the old Transcript is its last tab.
+    const right = await page.locator('.cv-ed-tabs [role="tab"]').evaluateAll((els) => els.map((e) => e.getAttribute('title')))
+    L.ok('left column is the chat; right tabs start with Footage (selected) and end with Transcript',
+      (await page.locator('.cv-ed-left [role="tablist"]').count()) === 0 && (await page.locator('.cv-ed-left .cv-ed-chat-form').isVisible())
+        && right[0] === 'Footage' && right.at(-1) === 'Transcript' && right.length === 9 && (await page.locator('#cv-ed-tab-footage').getAttribute('aria-selected')) === 'true',
+      right.join(' | '))
     const hint = await page.locator('.cv-ed-chat-hint').innerText()
-    const sug = await page.locator('.cv-ed-chat-suggest button').allInnerTexts()
-    L.ok('empty state hint and 3 suggestions', /first cut/i.test(hint) && sug.join('|') === 'Make the first cut|Remove the pauses|Make it under 15 seconds', sug.join(' | '))
+    const sug = await chip()
+    L.ok('empty state: one short hint sentence and one suggestion chip: Make the first cut', /Tell me what to change/.test(hint) && hint.length < 100 && sug.join('|') === 'Make the first cut', sug.join(' | '))
     await snap('empty-chat')
 
     // No takes yet: the first cut says so and the timeline stays as it was.
     const c0 = await clips()
     const noTakes = await ask('Make the first cut')
-    L.ok('first cut with no takes: asks for takes (server: 409 no footage), timeline unchanged', /Upload (takes|footage)/.test(noTakes) && (await clips()) === c0 && (await page.getByRole('button', { name: 'Revert' }).count()) === 0, `clips ${c0} -> ${await clips()}; "${noTakes.replace(/\n/g, ' / ')}"`)
+    L.ok('first cut with no takes: asks for takes (server: 409 no footage), timeline unchanged', /Upload (takes|footage)/.test(noTakes) && (await clips()) === c0 && (await page.getByRole('button', { name: 'Revert' }).count()) === 0 && (await steps()).length === 0, `clips ${c0} -> ${await clips()}; "${noTakes.replace(/\n/g, ' / ')}"`)
     await snap('no-takes')
 
     // Three takes, one per shot, analysed locally.
@@ -90,17 +94,26 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
     }
     L.ok('3 takes uploaded and analysed', true, ids.join(','))
     await openVideoEdit()
-    await page.getByRole('tab', { name: 'AI chat' }).click()
 
     const first = await ask('Make the first cut')
     const afterFirst = await saved((p) => p.clips.length === 3)
     L.ok('first cut: timeline has 3 clips', afterFirst.clips.length === 3 && (await clips()) === 3, `total ${total(afterFirst).toFixed(1)} s; "${first.replace(/\n/g, ' / ')}"`)
-    L.ok('answer carries a rules label and a Revert button', /rules/.test(first) && (await page.getByRole('button', { name: 'Revert' }).count()) === 1, '')
+    L.ok('first cut: one step "Picked the best take for each shot"', JSON.stringify(await steps()) === JSON.stringify(['Picked the best take for each shot']), (await steps()).join(' | '))
+    const longChip = await page.waitForFunction(() => document.querySelector('.cv-ed-chat-suggest button')?.textContent === 'Make it under 15 seconds', null, { timeout: 15000 }).then(() => true, () => false)
+    L.ok('chip moves on: no pauses in the tone takes and the reel is over 15 s, so "Make it under 15 seconds"', longChip && total(afterFirst) > 15, `${(await chip()).join(' | ')}; ${total(afterFirst).toFixed(1)} s`)
+    // The footage grid marks the chosen take of each shot.
+    const marked = await page.locator('.cv-ed-foot-grid li[data-on]').count()
+    const lens = await page.locator('.cv-ed-foot-grid .cv-ed-thumb-len').allInnerTexts()
+    L.ok('footage grid: each shot\'s chosen take marked, lengths as 0:08', marked === 3 && lens.length === 3 && lens.every((x) => /^\d+:\d\d$/.test(x)), `${marked} marked; ${lens.join(', ')}`)
+    // The source badge is not shown to the audience, but data-source stays on the reply for debugging.
+    L.ok('answer keeps data-source=rules (badge hidden) and has a Revert button', (await aiMsgs().last().locator('[data-source="rules"]').count()) === 1 && !(await aiMsgs().last().locator('[data-source]').isVisible()) && !/rules/.test(first) && (await page.getByRole('button', { name: 'Revert' }).count()) === 1, '')
     await snap('first-cut')
 
     const short = await ask('Make it under 10 seconds')
     const afterShort = await saved((p) => total(p) <= 10 + 1e-6)
-    L.ok('under 10 seconds: total <= 10 s', total(afterShort) <= 10 + 1e-6 && afterFirst.clips.length === afterShort.clips.length, `${total(afterFirst).toFixed(2)} s -> ${total(afterShort).toFixed(2)} s; "${short.replace(/\n/g, ' / ')}"`)
+    L.ok('under 10 seconds: total <= 10 s, step "Fitted to 10 s"', total(afterShort) <= 10 + 1e-6 && afterFirst.clips.length === afterShort.clips.length && (await steps()).join('|') === 'Fitted to 10 s', `${total(afterFirst).toFixed(2)} s -> ${total(afterShort).toFixed(2)} s; "${short.replace(/\n/g, ' / ')}"; steps ${(await steps()).join(' | ')}`)
+    const gone = await page.waitForFunction(() => document.querySelectorAll('.cv-ed-chat-suggest button').length === 0, null, { timeout: 15000 }).then(() => true, () => false)
+    L.ok('after "under 10 seconds" the chip is gone (nothing left that would change the timeline)', gone, (await chip()).join(' | '))
     const reverts = page.getByRole('button', { name: 'Revert' })
     L.ok('only the newest change can be reverted', (await reverts.count()) === 2 && (await reverts.first().isDisabled()) && (await reverts.last().isEnabled()), '')
     await snap('under-10')
@@ -108,6 +121,8 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
     await reverts.last().click()
     const afterRevert = await saved((p) => total(p) > 10 + 1e-6)
     L.ok('Revert goes back to the first-cut state', JSON.stringify(afterRevert.clips) === JSON.stringify(afterFirst.clips), `${total(afterRevert).toFixed(2)} s`)
+    const backChip = await page.waitForFunction(() => document.querySelector('.cv-ed-chat-suggest button')?.textContent === 'Make it under 15 seconds', null, { timeout: 15000 }).then(() => true, () => false)
+    L.ok('after Revert the chip comes back', backChip, (await chip()).join(' | '))
     L.ok('message shows Reverted', (await page.getByText('Reverted', { exact: true }).count()) === 1, '')
     await snap('reverted')
 
@@ -115,7 +130,7 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
     const req0 = chatReqs.length
     const rm = await ask('Remove clip 2', { dbl: true })
     const afterRm = await saved((p) => p.clips.length === 2)
-    L.ok('double-click Send: one request, applied once', chatReqs.length === req0 + 1 && afterRm.clips.length === 2, `requests +${chatReqs.length - req0}; clips ${afterFirst.clips.length} -> ${afterRm.clips.length}; "${rm.replace(/\n/g, ' / ')}"`)
+    L.ok('double-click Send: one request, applied once, step "Removed clip 2"', chatReqs.length === req0 + 1 && afterRm.clips.length === 2 && (await steps()).join('|') === 'Removed clip 2', `requests +${chatReqs.length - req0}; clips ${afterFirst.clips.length} -> ${afterRm.clips.length}; "${rm.replace(/\n/g, ' / ')}"`)
     await snap('remove-clip-double-click')
 
     // Unsupported: the reply lists what it can do, the timeline stays.
@@ -130,13 +145,15 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
     const afterTyping = (await L.api(page, `/api/ideas/${ID}/edit`)).body.project
     L.ok('typing while busy: input keeps focus, editor keys do nothing, no "timeline changed"', during.tag === 'INPUT' && during.ro && JSON.stringify(afterTyping.clips) === JSON.stringify(afterRm.clips) && !/timeline changed/.test(unsupported) && (await page.evaluate(() => document.activeElement?.tagName)) === 'INPUT', JSON.stringify(during))
     const afterUnsup = (await L.api(page, `/api/ideas/${ID}/edit`)).body.project
-    L.ok('unsupported ask: lists what it can do, timeline unchanged', /first cut/i.test(unsupported) && JSON.stringify(afterUnsup.clips) === JSON.stringify(afterRm.clips), `"${unsupported.replace(/\n/g, ' / ')}"`)
+    L.ok('unsupported ask: lists what it can do, timeline unchanged, no steps', /first cut/i.test(unsupported) && JSON.stringify(afterUnsup.clips) === JSON.stringify(afterRm.clips) && (await steps()).length === 0, `"${unsupported.replace(/\n/g, ' / ')}"`)
     await snap('unsupported')
 
-    // The tab survives a switch.
-    await page.getByRole('tab', { name: 'Shots' }).click()
-    await page.getByRole('tab', { name: 'AI chat' }).click()
-    L.ok('conversation survives a tab switch', (await aiMsgs().count()) === 4, `${await aiMsgs().count()} answers`)
+    // Switching the right column's tabs leaves the chat alone; a right tab shows its tool.
+    await page.getByRole('tab', { name: 'Transcript' }).click()
+    await page.getByRole('tab', { name: 'Captions' }).click()
+    const capsShown = await page.locator('#cv-ed-panel-captions').isVisible()
+    await page.getByRole('tab', { name: 'Footage' }).click()
+    L.ok('conversation survives right-tab switches; Captions tab shows its panel', (await aiMsgs().count()) === 4 && capsShown, `${await aiMsgs().count()} answers`)
 
     const ex = await L.exportAndWait(page, ID)
     const st = ex.state.status || (ex.state.render && ex.state.render.status)
@@ -156,7 +173,6 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
       await L.sleep(1000)
     }
     await openVideoEdit()
-    await page.getByRole('tab', { name: 'AI chat' }).click()
     const fc = await ask('Make the first cut')
     const cut1 = await saved((p) => p.clips.length >= 1)
     const card = (await L.api(page, `/api/ideas/${ID}/edit/suggest/first-cut`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ paddingFrames: 4 }) })).body
@@ -169,17 +185,19 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
     const rawClip = () => L.clip('c1', sp.body.id, 0, Math.floor(dur * 30) / 30, { source: { kind: 'take', id: sp.body.id, shotId: 's1' } })
     await L.putProject(page, ID, (p) => ({ ...p, clips: [rawClip()] }))
     await openVideoEdit()
-    await page.getByRole('tab', { name: 'AI chat' }).click()
     const raw = await saved((p) => p.clips.length === 1)
+    // The raw take still has its pause and "um": the chip offers to remove them.
+    const pauseChip = await page.waitForFunction(() => document.querySelector('.cv-ed-chat-suggest button')?.textContent === 'Remove the pauses', null, { timeout: 15000 }).then(() => true, () => false)
+    L.ok('chip offers "Remove the pauses" when the clips still have pauses', pauseChip, (await chip()).join(' | '))
     const rp = await ask('Remove the pauses')
     const noPause = await saved((p) => p.clips.length > 1 || total(p) < total(raw) - 0.2)
-    L.ok('Remove the pauses: length drops / clips change, one undo step', total(noPause) < total(raw) && noPause.clips.length > raw.clips.length && (await page.getByRole('button', { name: 'Revert' }).count()) === 1, `${raw.clips.length} clips ${total(raw).toFixed(2)} s -> ${noPause.clips.length} clips ${total(noPause).toFixed(2)} s; "${rp.replace(/\n/g, ' / ')}"`)
+    L.ok('Remove the pauses: length drops / clips change, one undo step, step "Trimmed pauses"', total(noPause) < total(raw) && noPause.clips.length > raw.clips.length && (await page.getByRole('button', { name: 'Revert' }).count()) === 1 && (await steps())[0] === 'Trimmed pauses', `steps ${(await steps()).join(' | ')}; ${raw.clips.length} clips ${total(raw).toFixed(2)} s -> ${noPause.clips.length} clips ${total(noPause).toFixed(2)} s; "${rp.replace(/\n/g, ' / ')}"`)
     await snap('speech-remove-pauses')
 
     const capsBefore = JSON.stringify(noPause.captions)
     const cp = await ask('Add captions')
     const withCaps = await saved((p) => p.captions && p.captions.source === 'speech' && (p.captions.speech || []).length > 0)
-    L.ok('Add captions: speech captions enabled with entries', withCaps.captions.enabled !== false && withCaps.captions.speech.length > 0, `${withCaps.captions.speech.length} entries; "${cp.replace(/\n/g, ' / ')}"`)
+    L.ok('Add captions: speech captions enabled with entries, step "Wrote captions"', withCaps.captions.enabled !== false && withCaps.captions.speech.length > 0 && (await steps()).join('|') === 'Wrote captions', `${withCaps.captions.speech.length} entries; "${cp.replace(/\n/g, ' / ')}"`)
     await snap('speech-add-captions')
     await page.getByRole('button', { name: 'Revert' }).last().click()
     const reverted = await saved((p) => JSON.stringify(p.captions) === capsBefore)
@@ -189,11 +207,10 @@ let ID = 'p2-' + Date.now().toString(36) // a fresh plan each run, so the isolat
     // One sentence, two ops: the captions must be made for the new clips.
     await L.putProject(page, ID, (p) => ({ ...p, clips: [rawClip()], captions: { enabled: true } }))
     await openVideoEdit()
-    await page.getByRole('tab', { name: 'AI chat' }).click()
     const both = await ask('Make the first cut and add captions')
     const done2 = await saved((p) => p.captions && p.captions.source === 'speech' && (p.captions.speech || []).length > 0)
     const end = Math.max(...done2.captions.speech.map((c) => c.end))
-    L.ok('first cut and captions in one sentence: captions match the new clips', key(done2.clips) === key(card.clips) && end <= total(done2) + 0.1, `${done2.clips.length} clips ${total(done2).toFixed(2)} s, ${done2.captions.speech.length} caption entries ending at ${end.toFixed(2)} s; "${both.replace(/\n/g, ' / ')}"`)
+    L.ok('first cut and captions in one sentence: captions match the new clips, two steps in order', key(done2.clips) === key(card.clips) && end <= total(done2) + 0.1 && (await steps()).join('|') === 'Picked the best take for each shot|Wrote captions', `steps ${(await steps()).join(' | ')}; ${done2.clips.length} clips ${total(done2).toFixed(2)} s, ${done2.captions.speech.length} caption entries ending at ${end.toFixed(2)} s; "${both.replace(/\n/g, ' / ')}"`)
     await snap('speech-first-cut-and-captions')
 
     // A manual undo takes the step away: Revert must not stay on (and must not undo some other step), then Redo brings it back.

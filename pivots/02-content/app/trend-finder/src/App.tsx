@@ -80,9 +80,10 @@ import { AppContext } from './lib/appContext'
 import type { AppContextValue } from './lib/appContext'
 import { ShortlistBoard } from './components/ShortlistBoard'
 import { StoryboardPick } from './components/storyboard/StoryboardPick'
+import { EditPick } from './components/editor/EditPick'
 import { CanvasPick } from './components/CanvasPick'
 import { BoardPick } from './components/BoardPick'
-import { approvedPlans, boardPlans, storyboardTarget } from './lib/canvasPick'
+import { boardPlans, storyboardTarget } from './lib/canvasPick'
 import type { CanvasContext as CanvasResource, Workspace as CanvasWorkspace } from './lib/canvas/resource'
 import { hasMissingLegacyPlan } from './lib/canvas/resource'
 import { readFullscreen, writeFullscreen } from './lib/canvas/shell'
@@ -1284,7 +1285,8 @@ export default function App() {
   const openCanvas = (idea: SavedIdea, formatShots: Shot[], editor = false) => {
     if (!idea.shots) setIdeas((prev) => prev.map((i) => (i.id === idea.id ? { ...i, shots: fillShotIds(formatShots) } : i)))
     const v = videoById.get(idea.videoId)
-    setCanvasContext({ resource: { kind: 'legacy-plan', id: idea.id }, clientId: idea.clientId, title: v ? planName(v, formatById.get(v.formatId)) : idea.id, readOnly: idea.status !== 'approved', shots: idea.shots ?? fillShotIds(formatShots) })
+    // Since 2 Dec 2026 the video editor (Video edit) works on any plan; the node canvas still needs an approved plan.
+    setCanvasContext({ resource: { kind: 'legacy-plan', id: idea.id }, clientId: idea.clientId, title: v ? planName(v, formatById.get(v.formatId)) : idea.id, readOnly: !editor && idea.status !== 'approved', shots: idea.shots ?? fillShotIds(formatShots) })
     setCanvasEditor(editor)
     setView('canvas')
   }
@@ -1629,9 +1631,10 @@ export default function App() {
       }
       return setView('canvasPick')
     }
-    // Sidebar "Video edit" (12 Nov 2026): an approved plan's canvas with the editor open. One plan opens straight away.
+    // Sidebar "Video edit" (12 Nov 2026): a plan's canvas with the editor open. One plan opens straight away.
+    // Since 2 Dec 2026 any plan opens (the Approve step was removed from the Storyboard), not only approved ones.
     if (v === 'editPick') {
-      const plans = approvedPlans(shownIdeas, client.id)
+      const plans = boardPlans(shownIdeas, client.id)
       if (plans.length === 1) {
         if (view === 'canvas' && canvasEditor && canvasContext?.resource.kind === 'legacy-plan' && canvasContext.resource.id === plans[0].id) return
         return withCanvasLeave(() => makeVideo(plans[0].id))
@@ -2207,14 +2210,16 @@ export default function App() {
           )}
 
           {inClient && view === 'editPick' && (
-            <BoardPick
-              clientName={client.name}
-              plans={approvedPlans(shownIdeas, client.id)}
+            // Video edit tab: pick a video (2 Dec 2026, option A). The same cards as the Storyboards picker.
+            <EditPick
+              plans={boardPlans(shownIdeas, client.id)}
               videoById={videoById}
               formatById={formatById}
+              playbackOf={(v) => (guidedRuntime ? (v.id === GUIDED_IDS.videoId ? '/demo-assets/source.mp4' : instagramPlayback(v)) : undefined)}
               onPick={makeVideo}
-              onGoPlans={() => setView('shortlist')}
-              copy={{ title: t('shell.editPick.title'), intro: t('shell.editPick.intro'), empty: t('shell.editPick.empty'), go: t('shell.side.plans') }}
+              slots={researchSlots.filter((sl) => sl.clientId === client.id)}
+              slotOfVideo={new Map(myResearch.filter((e) => e.slotId).map((e) => [e.videoId, e.slotId!]))}
+              onOpenResearch={() => setView('research')}
             />
           )}
 

@@ -1,0 +1,50 @@
+/* The Video edit picker (2 Dec 2026, option A). Built on the Storyboards picker's .sbp cards; only the differences live here. */
+/* The cards hold real buttons, so the card itself is not a button: no hand cursor, no lift on hover. */
+:root[data-ui="altitude"] .edp .edp-card { cursor: default; }
+:root[data-ui="altitude"] .edp .edp-card:hover { transform: none; }
+:root[data-ui="altitude"] .edp .sbp-meta { flex-wrap: nowrap; padding-top: 12px; margin-top: auto; }
+:root[data-ui="altitude"] .edp-facts { display: flex; align-items: center; gap: 8px; min-width: 0; }
+:root[data-ui="altitude"] .edp-len { font: 400 var(--text-xs)/1 var(--font-mono); color: var(--muted); }
+:root[data-ui="altitude"] .edp-btn {
+  font: 500 var(--text-xs)/1 var(--font-sans); border-radius: 999px; padding: 10px 18px; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--dur-fast, .15s) var(--ease, ease), border-color var(--dur-fast, .15s) var(--ease, ease);
+}
+:root[data-ui="altitude"] .edp-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+:root[data-ui="altitude"] .edp-btn-blue { background: var(--blue); color: #fff; border: 1px solid var(--blue); }
+:root[data-ui="altitude"] .edp-btn-blue:hover { background: color-mix(in srgb, var(--blue) 88%, var(--navy)); }
+:root[data-ui="altitude"] .edp-btn-line { background: var(--surface); color: var(--fg); border: 1px solid var(--line); }
+:root[data-ui="altitude"] .edp-btn-line:hover { border-color: var(--line-strong); }
+:root[data-ui="altitude"] .shell-main:has(.edp) {
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, var(--line-strong) 1px, transparent 1.2px);
+  background-size: 20px 20px;
+  background-attachment: fixed;
+}
+
+/* The card's mini timeline (2 Dec 2026, option A): the editor's timeline in small. Clip lilac, captions yellow,
+   music green and the red playhead, the same colours as the editor's tracks. */
+:root[data-ui="altitude"] .edp-tl {
+  --edp-clip: #e6e3ff; --edp-clip-line: #c9c2fb; --edp-clip-ink: #4b3fb5; --edp-head: #e5484d;
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 8px 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm, 10px);
+  background: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
+}
+:root[data-ui="altitude"] .edp-ruler { position: relative; height: 16px; margin-bottom: 2px; border-bottom: 1px solid var(--line); }
+:root[data-ui="altitude"] .edp-ruler span { position: absolute; top: 0; font: 400 9px/1 var(--font-mono); color: var(--muted); transform: translateX(-50%); }
+:root[data-ui="altitude"] .edp-ruler span:first-child { transform: none; }
+:root[data-ui="altitude"] .edp-ruler span:last-child:not(:first-child) { transform: translateX(-100%); }
+:root[data-ui="altitude"] .edp-track { position: relative; display: flex; gap: 2px; min-width: 0; }
+:root[data-ui="altitude"] .edp-clip { flex: 1 1 0; min-width: 0; height: 78px; display: flex; flex-direction: column; border-radius: 5px; overflow: hidden; border: 1px solid var(--edp-clip-line); background: var(--edp-clip); }
+:root[data-ui="altitude"] .edp-clip b { padding: 2px 4px; font: 500 9px/1.2 var(--font-mono); color: var(--edp-clip-ink); white-space: nowrap; overflow: hidden; }
+:root[data-ui="altitude"] .edp-clip i { position: relative; flex: 1; display: flex; min-height: 0; }
+:root[data-ui="altitude"] .edp-clip :is(img, video) { flex: 1 1 0; width: 0; min-width: 0; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+:root[data-ui="altitude"] .edp-cap { height: 10px; }
+:root[data-ui="altitude"] .edp-cap span { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: #fde9b8; border: 1px solid #f2cf72; }
+:root[data-ui="altitude"] .edp-music { height: 14px; border-radius: 3px; overflow: hidden; background: #dff1e7; border: 1px solid #a9d9bd; }
+:root[data-ui="altitude"] .edp-music svg { display: block; width: 100%; height: 100%; fill: #7cc39a; }
+/* An empty lane: a dashed outline, so the track is there but has nothing on it yet. */
+:root[data-ui="altitude"] .edp-track.is-off { border: 1px dashed var(--line-strong); background: transparent; border-radius: 3px; }
+:root[data-ui="altitude"] .edp-cap.is-off { height: 10px; }
+:root[data-ui="altitude"] .edp-head { position: absolute; top: 4px; bottom: 6px; left: 38%; width: 2px; border-radius: 1px; background: var(--edp-head); }
+:root[data-ui="altitude"] .edp-head::before { content: ''; position: absolute; top: 0; left: -4px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid var(--edp-head); }
+/* A Research video with no plan: grey dashed clips, no frames. */
+:root[data-ui="altitude"] .edp-tl.is-empty .edp-clip { border: 1px dashed var(--line-strong); background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, color-mix(in srgb, var(--line) 60%, var(--surface-2)) 6px 7px); }

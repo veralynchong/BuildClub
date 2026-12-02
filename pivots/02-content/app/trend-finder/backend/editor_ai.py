@@ -148,7 +148,7 @@ first_cut (build the first rough cut from the takes), remove_pauses (cut silence
 positions), fit_length (needs seconds, the total length wanted, at most 180). Use the clips summary for positions.
 Return at most 5 ops in the order to run them. If the sentence asks for anything else, return ops [] and a reply that
 says you can't do that yet and lists what you can do. The reply is one plain English sentence of at most 200
-characters saying what will happen. No emoji."""
+characters saying what was done, in the past tense, e.g. "Built a first cut from your takes." No emoji."""
 
 
 # ---- shared helpers ----
@@ -348,14 +348,14 @@ SECS = r"\s*(?:s|secs?|seconds?)\b"
 FIRST_CUT = r"^\s*(?:first|rough) cut\b|\b(?:make|do|create|give|start|build|run|get)\s+(?:me\s+)?(?:the\s+|a\s+|my\s+)?(?:first|rough) cut|auto[- ]?edit|edit it for me|make the edit"
 NO_CAPTIONS = "".join(f"(?<!{v} )(?<!{v} the )" for v in ("remove", "delete", "hide", "turn off", "disable"))
 CHAT_RULES = (
-    (re.compile(FIRST_CUT), lambda m: ChatOp(op="first_cut"), "making the first cut from your takes"),
-    (re.compile(r"pause|silence|filler|\bums?\b"), lambda m: ChatOp(op="remove_pauses"), "removing the pauses"),
-    (re.compile(NO_CAPTIONS + r"(?:caption|subtitle)"), lambda m: ChatOp(op="add_captions"), "adding captions"),
+    (re.compile(FIRST_CUT), lambda m: ChatOp(op="first_cut"), "built the first cut from your takes"),
+    (re.compile(r"pause|silence|filler|\bums?\b"), lambda m: ChatOp(op="remove_pauses"), "removed the pauses"),
+    (re.compile(NO_CAPTIONS + r"(?:caption|subtitle)"), lambda m: ChatOp(op="add_captions"), "added captions"),
     (re.compile(rf"(?:under|shorter than|less than|max(?:imum)?(?: of)?)\s+{NUM}{SECS}|{NUM}{SECS}\s+long|(?:trim|cut|shorten)\s+(?:it |the video )?to\s+{NUM}{SECS}|make it\s+{NUM}{SECS}"),
-     lambda m: ChatOp(op="fit_length", seconds=float(next(g for g in m.groups() if g))), "fitting the video to {seconds:g} seconds"),
-    (re.compile(r"(?:remove|delete)\s+(?:the\s+)?clip\s+(\d+)(?!\d|\.\d)"), lambda m: ChatOp(op="remove_clip", index=int(m.group(1))), "removing clip {index}"),
+     lambda m: ChatOp(op="fit_length", seconds=float(next(g for g in m.groups() if g))), "fitted the video to {seconds:g} seconds"),
+    (re.compile(r"(?:remove|delete)\s+(?:the\s+)?clip\s+(\d+)(?!\d|\.\d)"), lambda m: ChatOp(op="remove_clip", index=int(m.group(1))), "removed clip {index}"),
     (re.compile(r"move\s+(?:the\s+)?clip\s+(\d+)\s+to\s+(?:position\s+)?(\d+)(?!\d|\.\d)"),
-     lambda m: ChatOp(op="move_clip", from_=int(m.group(1)), to=int(m.group(2))), "moving clip {from_} to position {to}"),
+     lambda m: ChatOp(op="move_clip", from_=int(m.group(1)), to=int(m.group(2))), "moved clip {from_} to position {to}"),
 )
 
 

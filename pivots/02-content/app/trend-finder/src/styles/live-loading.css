@@ -17,3 +17,5 @@
   .rk-load-word span, .rk-load-word .rk-load-dot, .side-search-dot { animation: none; opacity: 1; }
 }
 @media (max-width: 480px) { .rk-load-word { font-size: 48px; } }
+/* 2 Dec 2026: the card sits in the middle of the page vertically, not at the top. */
+.search-inline:has(.rk-load) { min-height: calc(100dvh - 144px); display: grid; align-content: center; padding-bottom: 0; }

@@ -1,7 +1,8 @@
 import type { EditProject } from './types.ts'
 
-// The editor's tabs, in order (spec §7.2: the old step bar became these tabs).
-export const EDITOR_TABS = ['clips', 'ai', 'text', 'captions', 'voice', 'music', 'brand'] as const
+// The editor's tabs, in order (spec §7.2: the old step bar became these tabs). Footage (the takes per shot) opens first;
+// the transcript came over from the old left column.
+export const EDITOR_TABS = ['footage', 'clips', 'ai', 'text', 'captions', 'voice', 'music', 'brand', 'transcript'] as const
 export type Tool = (typeof EDITOR_TABS)[number]
 
 // What stepsDone reports. Export and Send are done from the export controls.
@@ -33,6 +34,7 @@ export function stepsDone({ project, clientHasLogo, cut }: StepFacts): Record<Ed
 export function tabsDone(facts: StepFacts & { texts: number; voices: number; music: boolean }, visited: ReadonlySet<Tool>): Partial<Record<Tool, boolean>> {
   const steps = stepsDone(facts)
   const holds: Record<Tool, boolean> = {
+    footage: false, // a place to pick takes, not a step
     clips: steps.clips,
     ai: false, // suggestions are offered, never a step to finish
     text: facts.texts > 0,
@@ -40,6 +42,7 @@ export function tabsDone(facts: StepFacts & { texts: number; voices: number; mus
     voice: facts.voices > 0,
     music: facts.music,
     brand: steps.logo,
+    transcript: false,
   }
   return Object.fromEntries(EDITOR_TABS.map((tab) => [tab, visited.has(tab) && holds[tab]]))
 }
