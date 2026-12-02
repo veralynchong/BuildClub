@@ -44,3 +44,12 @@
   cursor: not-allowed;
   transform: none;
 }
+
+/* Bold button text everywhere (2 Dec 2026): the site-wide pill buttons and the editor's and pickers' own buttons.
+   Sidebar items, tabs and icon-only buttons are not text buttons and keep their weight. */
+:root[data-ui="altitude"] :is(.btn, .rk-btn), .rk .rk-btn { font-weight: 700 !important; }
+:root[data-ui="altitude"] :is(
+  .edp-btn, .sbp-btn,
+  .cv-ed-export-btn, .cv-ed-aia-tool, .cv-ed-chat-chip, .cv-ed-chat-revert, .cv-ed-chat-reverted,
+  .cv-ed-start-main, .cv-ed-start-line, .cv-ed-slot-add, .cv-ed-aia-drop strong
+) { font-weight: 700; }

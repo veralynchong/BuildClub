@@ -374,3 +374,6 @@
 :root[data-ui="altitude"] .fd-results .fd-all .tile-cmp .cmp-to { font-size: 26px; }
 :root[data-ui="altitude"] .fd-results .fd-all .tile-cmp .cmp-arrow { font-size: var(--text-body); }
 :root[data-ui="altitude"] .fd-results .fd-all :is(.tile-meta, .tile-cmp .cmp-cap) { font-size: var(--text-ms); }
+
+/* 2 Dec 2026: Best to copy's blue captions and account match the All videos cards (14px). */
+:root[data-ui="altitude"] .fd-results .fd-best :is(.best-compare .cmp-cap, .best-handle, .tile-foot .tile-meta) { font-size: var(--text-ms); }

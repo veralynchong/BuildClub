@@ -95,12 +95,13 @@ function Settings({ project, clip, name, sourceDuration, silent, nodeId, readOnl
           {!project.captions.enabled && <p className="muted small">{t('editor.clipSet.captionsOff')}</p>}
         </>
       )}
-      <div>
+      {/* "Show on canvas" is hidden: the canvas is removed from the app (2 Dec 2026). */}
+      {false && <div>
         <button type="button" className="btn btn-ghost btn-sm" disabled={!nodeId} onClick={() => nodeId && onJump(nodeId)}>
           {t('editor.clipSet.show')}
         </button>
         {!nodeId && <p className="muted small">{t('editor.clipSet.noNode')}</p>}
-      </div>
+      </div>}
     </div>
   )
 }

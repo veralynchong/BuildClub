@@ -217,6 +217,21 @@ def create_app(*, manifest, asset_root, state_root, jobs_factory=renders.RenderJ
         query = list(request.query_params.multi_items())
         if query and (tail != 'cut/file' or len({k for k, _ in query}) != len(query) or any(not (k == 'download' and v == '1' or k == 'v' and v.isdigit()) for k, v in query)):
             return error(422, 'Unsupported query.')
+        # The AI editor's chat (2 Dec 2026): the keyword rules only, no provider, so the demo can edit by prompt.
+        if tail == 'edit/ai/chat' and request.method == 'POST':
+            import editor_ai
+            try:
+                body = await request.json()
+            except ValueError:
+                body = {}
+            body = body if isinstance(body, dict) else {}
+            message = body.get('message') if isinstance(body.get('message'), str) else ''
+            message = message.strip()
+            if not message or len(message) > editor_ai.CHAT_MAX:
+                return error(422, 'Type what to change.')
+            project = body.get('project') if isinstance(body.get('project'), dict) else {}
+            clips = project.get('clips') if isinstance(project.get('clips'), list) else []
+            return {'source': 'rules', **editor_ai.check_chat(editor_ai.chat_rules(message), len(clips[:editing.MAX_CLIPS]))}
         async with lock:
             if tail == '' and request.method == 'POST':
                 try:

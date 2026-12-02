@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { t } from '../../lib/i18n'
 import type { EditProject } from '../../lib/editor/types'
 import { chatEdit, getClipSuggestions, getFirstCut, getKeeps, getSpeechCaptions, type AnswerSource } from '../../lib/editor/aiApi'
 import { createChatRunner, suggestNext, suggestionOf, type ChatFetchers, type ChatRunner, type Suggestion } from '../../lib/editor/chatRun'
+import { totalLength } from '../../lib/editor/timeline'
 import { Icon } from './icons'
+
+const SHOW_FIRST_CUT = false
+const SHOW_START_ACTIONS = false
 
 interface Props {
   planId: string | null
@@ -13,11 +17,21 @@ interface Props {
   lastAiLabel: string | null // the undo step on top of the history, when it was an AI change
   onUndo: () => void
   project: EditProject | null // the timeline now; the one next sentence offered above the input follows it
+  // The start (2 Dec 2026, option B): while the timeline is empty, a card offers the first cut and footage import, with
+  // the storyboard's shots and whether each has footage. Footage can also be attached with + or dropped on the chat.
+  start?: {
+    // frame: a still of the shot's footage (or its storyboard reference); placed: the shot has a clip on the timeline.
+    shots: { label: string; seconds: number | null; ready: boolean; frame?: string; placed?: boolean }[]
+    useChat: boolean // takes exist: the first cut is the AI's (it picks a take per shot); otherwise each shot's footage is placed
+    onFill: () => Promise<number> // places each shot's footage; resolves to how many shots were left out
+    // Resolves to how many shots the first cut left out when it was made now, or null when it waits for the takes to arrive.
+    onImport: ((files: File[]) => Promise<number | null>) | null // null when this plan can't take footage
+  }
 }
 
 type Msg =
   | { id: number; kind: 'user'; text: string }
-  | { id: number; kind: 'ai'; text: string; source?: AnswerSource; steps: string[]; lines: string[]; error?: boolean; label?: string; after?: EditProject; reverted?: boolean }
+  | { id: number; kind: 'ai'; text: string; source?: AnswerSource; steps: string[]; lines: string[]; error?: boolean; label?: string; after?: EditProject; before?: EditProject; reverted?: boolean }
 
 // The rules in the backend read English, so a suggestion always sends its English sentence; only the label follows the language.
 const SUGGESTIONS = {
@@ -32,10 +46,11 @@ const STAGGER_MS = 250 // the "✓" lines of a reply appear one after another, t
 
 // The editor's chat: one sentence changes the timeline, and the change can be reverted while it is the last step. A reply shows
 // one "✓" line per op that changed the timeline, then the result in one line.
-export function ChatPanel({ planId, readOnly, getProject, onApply, lastAiLabel, onUndo, project }: Props) {
+export function ChatPanel({ planId, readOnly, getProject, onApply, lastAiLabel, onUndo, project, start }: Props) {
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
+  const [dropping, setDropping] = useState(false)
   const nextId = useRef(1)
   const inputRef = useRef<HTMLInputElement>(null)
   const reverting = useRef(false)
@@ -98,6 +113,7 @@ export function ChatPanel({ planId, readOnly, getProject, onApply, lastAiLabel, 
     setDraft('')
     setMsgs((m) => [...m, { id: nextId.current++, kind: 'user', text: message }])
     setBusy(true)
+    const before = getProject() ?? undefined
     inputRef.current?.focus() // a clicked Send or suggestion would otherwise leave focus on a button that is about to be disabled
     const r = await runner.send(message)
     if (!mounted.current) return
@@ -111,7 +127,7 @@ export function ChatPanel({ planId, readOnly, getProject, onApply, lastAiLabel, 
     const lines = applied ? [...(r.notes ?? []), ...r.skipped] : [...r.done, ...r.skipped]
     setMsgs((m) => [
       ...m,
-      { id: nextId.current++, kind: 'ai', text: r.reply, source: r.source, steps, lines, error: r.status === 'error' || r.status === 'stale', label: applied ? r.label : undefined, after: applied ? r.project : undefined },
+      { id: nextId.current++, kind: 'ai', text: r.reply, source: r.source, steps, lines, error: r.status === 'error' || r.status === 'stale', label: applied ? r.label : undefined, after: applied ? r.project : undefined, before: applied ? before : undefined },
     ])
   }
 
@@ -127,25 +143,111 @@ export function ChatPanel({ planId, readOnly, getProject, onApply, lastAiLabel, 
     reverting.current = false
   }
 
+  const empty = !!project && project.clips.length === 0
+  const showStart = !!start && empty && start.shots.length > 0
+  const say = (kind: 'user' | 'ai', text: string, steps: string[] = []) =>
+    setMsgs((m) => [...m, kind === 'user' ? { id: nextId.current++, kind, text } : { id: nextId.current++, kind, text, steps, lines: [] }])
+  const makeCut = async () => {
+    if (!start || readOnly || busy) return
+    if (start.useChat) return send(SUGGESTIONS.firstCut.say)
+    say('user', t(SUGGESTIONS.firstCut.key))
+    setBusy(true)
+    const left = await start.onFill().catch(() => -1)
+    if (!mounted.current) return
+    setBusy(false)
+    if (left < 0) say('ai', t('editor.ai.err'))
+    else say('ai', left ? t('editor.start.done.some', { count: left }) : t('editor.start.done.all'), [t('editor.start.step.read', { count: start.shots.length }), t('editor.start.step.placed')])
+  }
+  const attach = (files: File[]) => {
+    if (!start?.onImport || readOnly || files.length === 0) return
+    say('user', t('editor.start.attached', { count: files.length }))
+    const shots = start.shots.length
+    void start.onImport(files).then((left) => {
+      if (!mounted.current) return
+      if (left === null) say('ai', t(empty ? 'editor.start.attachedReply' : 'editor.start.attachedReplyLater'))
+      else say('ai', left ? t('editor.start.done.some', { count: left }) : t('editor.start.done.all'), [t('editor.start.step.read', { count: shots }), t('editor.start.step.placed')])
+    }, () => { if (mounted.current) say('ai', t('editor.ai.err')) })
+  }
   const pick: Suggestion | null = !project || project.clips.length === 0 ? (project ? 'firstCut' : null) : later?.for === project ? later.pick : null
-  const next = pick ? SUGGESTIONS[pick] : null
+  const next = pick && !empty ? SUGGESTIONS[pick] : null
+  const shots = start?.shots ?? []
+  const placed = shots.filter((x) => x.placed).length
+  const pickFiles = (e: ChangeEvent<HTMLInputElement>) => { attach(Array.from(e.target.files ?? [])); e.target.value = '' }
+  const tool = (say: string) => { if (off || empty) return; setDraft(say); inputRef.current?.focus() }
+  const delta = (m: Msg & { kind: 'ai' }) => {
+    if (!m.after || !m.before) return null
+    const d = Math.round((totalLength(m.after) - totalLength(m.before)) * 10) / 10
+    return d === 0 ? null : `${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(1)}s`
+  }
+  // 2 Dec 2026, option A in docs/design-review/ai-editor-options (header meta and the scope bar removed the same day): the footage block (heading, import box, shot list) that stays on the import and editing screens,
+  // then the conversation as edit cards, the next suggestion, the tools and the prompt box.
   return (
-    <div className="cv-ed-chat">
-      <div className="cv-ed-chat-head"><Icon name="sparkles" size={14} />{t('editor.chat.title')}</div>
-      <div className="cv-ed-chat-log" ref={logRef} role="log" aria-label={t('editor.chat.log')}>
-        <p className="cv-ed-chat-hint">{t('editor.chat.hint')}</p>
+    <div className="cv-ed-chat cv-ed-aia">
+      <div className="cv-ed-chat-head">
+        <Icon name="sparkles" size={14} />{t('editor.chat.title')}
+      </div>
+      <div
+        className="cv-ed-chat-log"
+        ref={logRef}
+        role="log"
+        aria-label={t('editor.chat.log')}
+        data-drop={dropping || undefined}
+        onDragOver={(e) => { if (start?.onImport && !readOnly && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true) } }}
+        onDragLeave={(e) => { if (e.currentTarget === e.target) setDropping(false) }}
+        onDrop={(e) => { if (!start?.onImport) return; e.preventDefault(); setDropping(false); attach(Array.from(e.dataTransfer.files)) }}
+      >
+        {start && shots.length > 0 ? (
+          <section className="cv-ed-aia-foot">
+            {/* "Make the first cut" and the import button stay hidden (2 Dec 2026); set the flags to bring them back. */}
+            {SHOW_START_ACTIONS && SHOW_FIRST_CUT && showStart && (
+              <button type="button" className="cv-ed-start-main" disabled={readOnly || busy} onClick={() => void makeCut()}>
+                <Icon name="sparkles" size={14} />{t('editor.chat.suggest.firstCut')}
+              </button>
+            )}
+            {start.onImport && (
+              <label className="cv-ed-aia-drop" data-off={readOnly || undefined}>
+                <span className="cv-ed-aia-up"><Icon name="upload" size={18} /></span>
+                <strong>{t(placed ? 'editor.a.dropMore' : 'editor.start.drop')}</strong>
+                <small>{t('editor.a.formats')}</small>
+                <input type="file" multiple disabled={readOnly} accept="video/mp4,video/quicktime,video/x-m4v,video/webm,.mp4,.mov,.m4v,.webm" onChange={pickFiles} />
+              </label>
+            )}
+            <p>{t(placed ? 'editor.a.haveBody' : 'editor.a.bringBody')}</p>
+            <span className="cv-ed-aia-sec">{t(placed ? 'editor.a.shots' : 'editor.a.toFill')}</span>
+            <ul className="cv-ed-aia-shots">
+              {shots.map((x, i) => (
+                <li key={i} data-placed={x.placed || undefined}>
+                  <i>{x.frame && <video src={x.frame} preload="metadata" muted playsInline tabIndex={-1} />}</i>
+                  <span>{x.label}</span>
+                  <span>{x.placed ? '✓ ' : ''}{x.seconds !== null ? `${(Math.round(x.seconds * 10) / 10).toFixed(1)}s` : ''}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : (
+          <p className="cv-ed-chat-hint">{t('editor.chat.hint')}</p>
+        )}
+        {msgs.length > 0 && <span className="cv-ed-aia-sec">{t('editor.a.conversation')}</span>}
         {msgs.map((m) =>
           m.kind === 'user' ? (
             <div key={m.id} className="cv-ed-chat-msg" data-who="user">{m.text}</div>
           ) : (
-            <div key={m.id} className="cv-ed-chat-msg" data-who="ai" data-error={m.error || undefined}>
+            <div key={m.id} className="cv-ed-chat-msg cv-ed-aia-card" data-who="ai" data-error={m.error || undefined}>
               {/* the audience never sees which engine answered; data-source stays for the e2e test and debugging */}
               {m.source && <span className="cv-badge small" data-source={m.source}>{t(m.source === 'ai' ? 'editor.chat.src.ai' : 'editor.chat.src.rules')}</span>}
-              {m.steps.map((l, i) => (
-                <p key={i} className="cv-ed-chat-step" style={{ animationDelay: `${i * STAGGER_MS}ms` }}><Icon name="check" size={12} />{l}</p>
-              ))}
+              <div className="cv-ed-aia-card-h">
+                <span className="cv-ed-aia-spark"><Icon name="sparkles" size={13} /></span>
+                <strong>{m.text}</strong>
+                {m.label && !isReverted(m) && <span className="cv-ed-aia-badge">{t('editor.a.applied')}{delta(m) ? ` · ${delta(m)}` : ''}</span>}
+              </div>
+              {m.steps.length > 0 && (
+                <ul className="cv-ed-aia-diff">
+                  {m.steps.map((l, i) => (
+                    <li key={i} className="cv-ed-chat-step" style={{ animationDelay: `${i * STAGGER_MS}ms` }}><Icon name="check" size={12} />{l}</li>
+                  ))}
+                </ul>
+              )}
               <div className="cv-ed-chat-result" style={{ animationDelay: `${m.steps.length * STAGGER_MS}ms` }}>
-                {m.text && <p>{m.text}</p>}
                 {m.lines.map((l, i) => <p key={i} className="cv-ed-chat-note">{l}</p>)}
                 {m.label &&
                   (isReverted(m) ? (
@@ -160,30 +262,52 @@ export function ChatPanel({ planId, readOnly, getProject, onApply, lastAiLabel, 
           ),
         )}
         {busy && <p className="cv-ed-chat-working" role="status">{t('editor.chat.busy')}</p>}
+        {next && (
+          <>
+            <span className="cv-ed-aia-sec">{t('editor.a.next')}</span>
+            <div className="cv-ed-chat-suggest">
+              <button type="button" className="cv-ed-chat-chip" disabled={off || busy} onClick={() => send(next.say)}><Icon name="sparkles" size={13} />{t(next.key)}</button>
+            </div>
+          </>
+        )}
       </div>
       {!planId && <p className="muted small cv-ed-chat-ro">{t('editor.chat.noPlan')}</p>}
       {readOnly && <p className="muted small cv-ed-chat-ro">{t('editor.readOnly')}</p>}
-      {next && (
-        <div className="cv-ed-chat-suggest">
-          <button type="button" className="cv-ed-chat-chip" disabled={off || busy} onClick={() => send(next.say)}>{t(next.key)}</button>
+      <div className="cv-ed-aia-composer">
+        <div className="cv-ed-aia-tools" data-off={off || empty || undefined}>
+          {TOOLS.map((k) => (
+            <button key={k} type="button" className="cv-ed-aia-tool" data-tool={k} disabled={off || empty || busy} onClick={() => tool(t(`editor.a.tool.${k}.say`))}>
+              {t(`editor.a.tool.${k}`)}
+            </button>
+          ))}
         </div>
-      )}
-      <form className="cv-ed-chat-form" onSubmit={(e) => { e.preventDefault(); void send(draft) }}>
-        <input
-          ref={inputRef}
-          type="text"
-          value={draft}
-          maxLength={500}
-          disabled={off}
-          readOnly={busy}
-          placeholder={t('editor.chat.placeholder')}
-          aria-label={t('editor.chat.placeholder')}
-          onChange={(e) => setDraft(e.target.value)}
-        />
-        <button type="submit" className="cv-ed-chat-send" aria-label={t('editor.chat.send')} title={t('editor.chat.send')} aria-busy={busy || undefined} disabled={off || busy || !draft.trim()}>
-          <Icon name="send" size={14} />
-        </button>
-      </form>
+        <form className="cv-ed-chat-form" onSubmit={(e) => { e.preventDefault(); void send(draft) }}>
+          <input
+            ref={inputRef}
+            type="text"
+            value={draft}
+            maxLength={500}
+            disabled={off}
+            readOnly={busy}
+            placeholder={t(empty ? 'editor.a.placeholderEmpty' : 'editor.a.placeholder')}
+            aria-label={t('editor.chat.placeholder')}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          {start?.onImport && (
+            <label className="cv-ed-chat-attach" title={t('editor.start.attach')} data-off={readOnly || undefined} data-hot={empty || undefined}>
+              <Icon name="plus" size={14} />
+              <span className="sr-only">{t('editor.start.attach')}</span>
+              <input type="file" multiple disabled={readOnly} accept="video/mp4,video/quicktime,video/x-m4v,video/webm,.mp4,.mov,.m4v,.webm" onChange={pickFiles} />
+            </label>
+          )}
+          <button type="submit" className="cv-ed-chat-send" aria-label={t('editor.chat.send')} title={t('editor.chat.send')} aria-busy={busy || undefined} disabled={off || busy || !draft.trim()}>
+            <Icon name="send" size={14} />
+          </button>
+        </form>
+      </div>
     </div>
   )
 }
+
+// The tools that came from the side panel (now off): each one starts a prompt instead of opening settings.
+const TOOLS = ['trim', 'captions', 'music', 'text', 'voice', 'brand'] as const

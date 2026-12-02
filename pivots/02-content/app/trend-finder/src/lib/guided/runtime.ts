@@ -116,11 +116,11 @@ export function installGuidedRuntime(makePrepared: PreparedFactory, win: Window 
       const target = new URL(request.url)
       if (target.origin !== url.origin) throw new Error('Remote fetch is unavailable in the prepared guided demo.')
       const pathname = decodeURIComponent(target.pathname)
-      const editor = /^\/api\/ideas\/(guided-tofu-ai|guided-tofu-shoot)\/(edit(?:\/sources|\/export)?|cut(?:\/file)?)$/.exec(target.pathname)
+      const editor = /^\/api\/ideas\/(guided-tofu-ai|guided-tofu-shoot)\/(edit(?:\/sources|\/export|\/ai\/chat)?|cut(?:\/file)?)$/.exec(target.pathname)
       if (editor) {
         const route = editor[1] === 'guided-tofu-ai' ? 'ai' : 'shoot'
         const action = editor[2]
-        const methods = action === 'edit' ? ['GET', 'PUT'] : action === 'edit/export' ? ['POST'] : ['GET']
+        const methods = action === 'edit' ? ['GET', 'PUT'] : action === 'edit/export' || action === 'edit/ai/chat' ? ['POST'] : ['GET']
         const params = [...target.searchParams.entries()]
         const queryOK = params.length === 0 || params.length === 1 && (action === 'cut' && params[0][0] === 'shots' && params[0][1] === '6' || action === 'cut/file' && params[0][0] === 'download' && params[0][1] === '1')
         if (target.username || target.password || !methods.includes(request.method) || !queryOK) return new Response(JSON.stringify({ error: 'Unsupported local editor request.' }), { status: 422, headers: { 'content-type': 'application/json' } })

@@ -44,6 +44,8 @@ export function IconButton({ icon, label, pressed, disabled, onClick, className 
 
 // The bar between the preview and the timeline: edit actions and zoom-to-fit on the left, playback in the middle,
 // snapping, safe zones, full screen and the timeline zoom on the right.
+const SHOW_EXTRAS = false
+
 export function Transport(p: Props) {
   const last = Math.max(0, p.frames - 1)
   return (
@@ -51,6 +53,8 @@ export function Transport(p: Props) {
       <div className="cv-ed-tp-group">
         <IconButton icon="scissors" label={t('editor.tp.split')} disabled={p.readOnly || !p.canSplit} onClick={p.onSplit} />
         <IconButton icon="trash" label={t('editor.tp.delete')} disabled={p.readOnly || !p.canDelete} onClick={p.onDelete} />
+        {/* Fit, speed, AI marks, snap, safe zones and full screen are hidden for now (2 Dec 2026); set SHOW_EXTRAS to bring them back. */}
+        {SHOW_EXTRAS && <>
         <span className="cv-ed-tp-sep" aria-hidden="true" />
         <button type="button" className="cv-ed-ib cv-ed-ib-text" title={t('editor.tp.fit')} aria-label={t('editor.tp.fit')} onClick={p.onFit}>
           <Icon name="fit" />
@@ -62,6 +66,7 @@ export function Transport(p: Props) {
             {SPEEDS.map((s) => <option key={s} value={s}>{`${s}×`}</option>)}
           </select>
         </label>
+        </>}
       </div>
       <div className="cv-ed-tp-group cv-ed-tp-centre">
         <IconButton icon="loop" label={t('editor.tp.loop')} pressed={p.loop} onClick={p.onLoop} />
@@ -80,6 +85,7 @@ export function Transport(p: Props) {
         </span>
       </div>
       <div className="cv-ed-tp-group cv-ed-tp-end">
+        {SHOW_EXTRAS && <>
         <button type="button" className="cv-ed-ib cv-ed-ib-text cv-ed-tp-marks" aria-pressed={p.marks} aria-label={`${t('editor.tp.marks')} (${t('editor.tp.marksCount', { n: p.markCount })})`} title={`${t('editor.tp.marks')}: ${t('editor.tp.marksCount', { n: p.markCount })}`} onClick={p.onMarks}>
           <Icon name="sparkles" />
           {p.markCount > 0 && <span className="cv-ed-badge" aria-hidden="true">{p.markCount}</span>}
@@ -88,6 +94,7 @@ export function Transport(p: Props) {
         <IconButton icon="safe" label={t('editor.tp.safe')} pressed={p.safe} onClick={p.onSafe} />
         <IconButton icon="fullscreen" label={t('editor.tp.fullscreen')} onClick={p.onFullscreen} />
         <span className="cv-ed-tp-sep" aria-hidden="true" />
+        </>}
         <IconButton icon="zoomOut" label={t('editor.zoomOut')} disabled={p.pxPerSec <= MIN_PX} onClick={() => p.onZoom(Math.max(MIN_PX, p.pxPerSec / 1.5))} />
         <input className="cv-ed-tp-zoom" type="range" min={MIN_PX} max={MAX_PX} value={Math.round(p.pxPerSec)} aria-label={t('editor.zoom')} onChange={(e) => p.onZoom(Number(e.target.value))} />
         <IconButton icon="zoomIn" label={t('editor.zoomIn')} disabled={p.pxPerSec >= MAX_PX} onClick={() => p.onZoom(Math.min(MAX_PX, p.pxPerSec * 1.5))} />

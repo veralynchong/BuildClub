@@ -16,7 +16,7 @@ test('every grid.* key has English and Traditional Chinese text', () => {
 test('the grid and the Video edit picker tell the user where to approve', async () => {
   const { areas } = await import('../src/lib/i18n.ts')
   assert.ok(areas.grid.en['grid.approve']?.trim() && areas.grid.zhHant['grid.approve']?.trim())
-  assert.match(areas.shell.en['shell.editPick.empty'], /Storyboard/)
+  assert.match(areas.shell.en['shell.editPick.empty'], /Find ideas/)
 })
 
 test('the generating cell shows elapsed seconds and a time hint in both languages', () => {

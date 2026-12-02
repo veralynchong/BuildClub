@@ -5,10 +5,11 @@ export type IconName =
   | 'back' | 'play' | 'pause' | 'toStart' | 'toEnd' | 'stepBack' | 'stepFwd' | 'loop' | 'volume' | 'volumeOff'
   | 'eye' | 'eyeOff' | 'magnet' | 'fullscreen' | 'zoomIn' | 'zoomOut' | 'fit' | 'upload' | 'film' | 'sparkles'
   | 'text' | 'captions' | 'mic' | 'music' | 'brand' | 'speed' | 'scissors' | 'trash' | 'undo' | 'redo' | 'export'
-  | 'check' | 'alert' | 'safe' | 'chevronDown' | 'grid' | 'transcript' | 'send'
+  | 'check' | 'alert' | 'safe' | 'chevronDown' | 'grid' | 'transcript' | 'send' | 'plus'
 
 const PATHS: Record<IconName, ReactNode> = {
   back: <path d="M10 3.5 5.5 8l4.5 4.5" />,
+  plus: <path d="M8 3v10M3 8h10" />,
   play: <path d="M5 3.2v9.6L12.6 8z" fill="currentColor" stroke="none" />,
   pause: <><rect x="4" y="3.5" width="2.6" height="9" rx=".6" fill="currentColor" stroke="none" /><rect x="9.4" y="3.5" width="2.6" height="9" rx=".6" fill="currentColor" stroke="none" /></>,
   toStart: <><path d="M3.5 3.5v9" /><path d="M12.5 3.5v9L6 8z" fill="currentColor" stroke="none" /></>,
