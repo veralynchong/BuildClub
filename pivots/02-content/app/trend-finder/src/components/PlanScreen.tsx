@@ -107,16 +107,14 @@ export function PlanScreen(p: Props) {
                 then a ruled row with the account (left) and the Watch link (right). */}
             <div className="plan-stage-head">
               <h2 className="plan-stage-title" title={videoDisplayTitle(video)}>{videoDisplayTitle(video)}</h2>
-              {(cmp.base > 0 || video.views > 0) && (
-                <span className="best-compare tile-cmp plan-stage-cmp">
-                  <span className="cmp-num cmp-from">{cmp.base > 0 ? compact(cmp.base) : '–'}</span>
-                  <span className="cmp-arrow" aria-hidden="true">→</span>
-                  <span className="cmp-num cmp-to">{compact(video.views)}</span>
-                  <span className="cmp-cap">{cmp.followers ? t('find.res.cmpFollowers') : t('find.res.cmpUsual')}</span>
-                  <span />
-                  <span className="cmp-cap">{t('find.tile.cmpViews')}</span>
-                </span>
-              )}
+              <span className="best-compare tile-cmp plan-stage-cmp">
+                <span className="cmp-num cmp-from">{cmp.base > 0 ? compact(cmp.base) : '–'}</span>
+                <span className="cmp-arrow" aria-hidden="true">→</span>
+                <span className="cmp-num cmp-to">{compact(video.views)}</span>
+                <span className="cmp-cap">{cmp.followers ? t('find.res.cmpFollowers') : t('find.res.cmpUsual')}</span>
+                <span />
+                <span className="cmp-cap">{t('find.tile.cmpViews')}</span>
+              </span>
               <div className="tile-foot plan-stage-foot">
                 <span className="tile-meta plan-stage-handle">{video.handle}</span>
                 {video.url && (
@@ -128,8 +126,7 @@ export function PlanScreen(p: Props) {
             </div>
           </div>
           <div className="plan-stage-video">
-            {/* A plan added by link has no cover: fall back to a frame of the downloaded reference video */}
-            <BestVideo key={video.id} localPlayback={p.localPlayback} video={video.thumbnail ? video : { ...video, thumbnail: `/api/ideas/${encodeURIComponent(idea.id)}/reference-frame?t=0.5` }} control={playerControl} />
+            <BestVideo key={video.id} localPlayback={p.localPlayback} video={video} control={playerControl} />
           </div>
         </aside>
 

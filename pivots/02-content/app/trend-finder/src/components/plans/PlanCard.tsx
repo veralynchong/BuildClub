@@ -41,24 +41,21 @@ export function PlanCardBody({
   const fromCap = followers ? t("find.res.cmpFollowers") : t("find.res.cmpUsual");
   return (
     <>
-      {/* A plan added by link has no cover: show a frame of its downloaded reference video, as the plan page does */}
-      <Thumb video={v.thumbnail ? v : { ...v, thumbnail: `/api/ideas/${encodeURIComponent(idea.id)}/reference-frame?t=0.5` }} />
+      <Thumb video={v} />
       <div className="board-card-body">
         {/* Compact board card (1 Dec 2026): which client video it is for, the title on up to two lines, the
             account, then usual views → views. */}
         {videoNo !== undefined && <span className="plans-card-videono">{t("plan.card.videoNo", { n: videoNo })}</span>}
         <strong className="plans-card-hook" title={title ?? videoDisplayTitle(v)}>{title ?? videoDisplayTitle(v)}</strong>
         <span className="plans-card-handle">{v.handle}</span>
-        {(base > 0 || v.views > 0) && (
-          <span className="plans-card-cmp tile-cmp">
-            <span className="cmp-num cmp-from">{fromNum}</span>
-            <span className="cmp-arrow" aria-hidden="true">→</span>
-            <span className="cmp-num cmp-to">{compact(v.views)}</span>
-            <span className="cmp-cap">{fromCap}</span>
-            <span />
-            <span className="cmp-cap">{t("find.tile.cmpViews")}</span>
-          </span>
-        )}
+        <span className="plans-card-cmp tile-cmp">
+          <span className="cmp-num cmp-from">{fromNum}</span>
+          <span className="cmp-arrow" aria-hidden="true">→</span>
+          <span className="cmp-num cmp-to">{compact(v.views)}</span>
+          <span className="cmp-cap">{fromCap}</span>
+          <span />
+          <span className="cmp-cap">{t("find.tile.cmpViews")}</span>
+        </span>
         {idea.status === "rejected" && (
           <span className="board-reason small">
             {t("plan.card.sentBack", { manager })}{" "}
