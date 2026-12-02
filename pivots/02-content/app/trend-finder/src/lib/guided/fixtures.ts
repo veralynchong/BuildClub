@@ -268,7 +268,7 @@ const cachedSearchItems = [
 ].map((item) => ({ ...item, sourceFetchedAt: preparedCacheFetchedAt }))
 export const preparedSearchResult = {
   query: 'tofu', platform: 'instagram', fetchedAt: preparedCacheFetchedAt, prepared: true, cached: true, mediansPending: false,
-  videos: [{ id: 'DVp3xOdFaHL', sourceFetchedAt: preparedAt, text: `${tofuCase.title}\nPrepared reference sample. Popularity data unavailable.`, url: tofuCase.sourceUrl, createTime: null, plays: null, likes: 0, comments: 0, shares: 0, saves: null, duration: 10.5, cover: preparedAssets[0].relativePath, author: 'Ever Green reference', followers: null, medianViews: null, music: '', musicOriginal: false, hashtags: [] as string[] }, ...cachedSearchItems],
+  videos: [{ id: 'DVp3xOdFaHL', sourceFetchedAt: preparedAt, text: tofuCase.title, url: tofuCase.sourceUrl, createTime: null, plays: null, likes: 0, comments: 0, shares: 0, saves: null, duration: 10.5, cover: preparedAssets[0].relativePath, author: 'evergreenfoods.au', followers: null, medianViews: null, music: '', musicOriginal: false, hashtags: [] as string[] }, ...cachedSearchItems],
 }
 export const preparedTikTokSearchResult = {
   query: 'tofu', platform: 'tiktok', fetchedAt: 1793072997591, prepared: true, cached: true, mediansPending: false,
@@ -697,14 +697,14 @@ export function preparedFixtures() {
     const start = time; time = Math.round((time + s.durationSeconds) * 100) / 100
     return { id: s.id, time: `${start}-${time}s`, shot: s.action, line: '', text: '', purpose: i === 0 ? 'hook' : i === 20 ? 'cta' : 'body', tip: 'Prepared reference breakdown; no spoken narration.' }
   })
-  const client: Client = { id: ids.clientId, name: 'Ever Green', niche: 'Silken tofu', audience: 'Home cooks', monthlyTarget: 2, examples: ['Tofu Recipe'], cannot: [], brand: { font: 'Noto Sans TC', color: null }, kit: { items: [] } }
+  const client: Client = { id: ids.clientId, name: 'Ever Green', niche: 'Silken tofu', audience: 'Home cooks', monthlyTarget: 3, examples: ['Tofu Recipe'], cannot: [], brand: { font: 'Noto Sans TC', color: null }, kit: { items: [] } }
   const video = preparedSearchVideo(preparedSearchResult.videos[0])
   const format: Format = { id: ids.formatId, name: tofuCase.title, short: 'Tofu okonomiyaki', tags: [], audiences: ['Home cooks'], summary: `Prepared analysis: ${tofuCase.analysis.summary}`, why: { hook: 'Immediate tofu reveal.', first3s: 'Fast preparation cuts.', length: tofuCase.analysis.pacing, format: 'Visual recipe and product reveal.', sound: tofuCase.analysis.audioNote, hookType: 'visual' }, shotList: shots, props: ['Silken tofu', 'Bowl', 'Frying pan'], needs: [], needsKnown: true, lines: [
     { time: '0-6.13s', role: 'hook', text: 'Quoted source on-screen text (not spoken): "Turn tofu into..."' },
     { time: '6.13-9.03s', role: 'payoff', text: 'Quoted source on-screen text (not spoken; nutrition claim unverified): "Healthy & high protein okonomiyaki"' },
     { time: '9.03-10.27s', role: 'cta', text: 'Quoted source on-screen text (not spoken): "Want the full recipe? Comment "RECIPE" below!"' },
   ], effort: 'medium', editorNotes: 'Prepared reference-derived sample. Original on-screen text is quoted from the linked reference; there is no spoken cooking narration. The quoted nutrition claim is not independently verified. Adapted plan copy is labelled separately. No fresh AI or live generation.' }
-  const ideas: SavedIdea[] = (['shoot', 'ai'] as const).map((route) => ({ id: ids.plans[route], clientId: ids.clientId, videoId: ids.videoId, status: 'approved', dueDate: '', stage: 'editing', approvedAt: preparedAt, updatedAt: preparedAt, notes: `Prepared ${route} sample; approved state is fixture data, not a new human decision. ${format.editorNotes}`, shots: structuredClone(shots), script: { lines: shots.map((_, i) => ({ say: '', onScreen: i === 0 ? 'Adapted copy: Turn silken tofu into something crispy.' : i === 18 ? `Adapted copy: ${preparedS19Script}` : '' })), basedOn: JSON.stringify(shots.map((s) => [s.shot, '', ''])), writtenAt: preparedAt } }))
+  const ideas: SavedIdea[] = (['shoot', 'ai'] as const).map((route) => ({ id: ids.plans[route], clientId: ids.clientId, videoId: ids.videoId, status: 'saved', dueDate: '', updatedAt: preparedAt, notes: `Prepared ${route} sample; starts in Still planning, no human decision yet. ${format.editorNotes}`, shots: structuredClone(shots), script: { lines: shots.map((_, i) => ({ say: '', onScreen: i === 0 ? 'Adapted copy: Turn silken tofu into something crispy.' : i === 18 ? `Adapted copy: ${preparedS19Script}` : '' })), basedOn: JSON.stringify(shots.map((s) => [s.shot, '', ''])), writtenAt: preparedAt } }))
   const canvases: Record<string, CanvasState> = {}
   const projects: Record<string, { version: number; project: EditProject }> = {}
   const sources: Record<string, SourceInfo[]> = {}

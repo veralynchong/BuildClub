@@ -139,10 +139,9 @@ test('old final comparison opens the playable-video step once without resetting 
 })
 
 
-test('a new demo reference starts unsaved while saved progress and explicit saved state survive reload', () => {
+test('the demo reference starts saved in Video 1 (1 Dec 2026) and an explicit stored state still wins', () => {
  const {referenceSavedInitially} = guidedNavigation
- for(const stepId of ['search','results']) assert.equal(referenceSavedInitially({...createGuidedState(),stepId},null),false)
- for(const stepId of ['save','breakdown','research','script','route','canvas','edit','result']) assert.equal(referenceSavedInitially({...createGuidedState(),stepId},null),true)
+ for(const stepId of ['search','results','save','breakdown','research','script','route','canvas','edit','result']) assert.equal(referenceSavedInitially({...createGuidedState(),stepId},null),true)
  assert.equal(referenceSavedInitially({...createGuidedState(),stepId:'results'},'true'),true)
  assert.equal(referenceSavedInitially({...createGuidedState(),stepId:'research'},'false'),false)
 })

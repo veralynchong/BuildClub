@@ -11,7 +11,7 @@
   border-radius: 999px !important;
   background: var(--surface, #fff) !important;
   color: var(--fg, #1a1a22) !important;
-  font: 500 16px/1.4 var(--font-sans, 'Manrope', sans-serif) !important;
+  font: 500 12px/1.4 var(--font-sans, 'Manrope', sans-serif) !important; /* 16px → 12px, 1 Dec 2026 */
   box-shadow: none !important;
   text-decoration: none;
 }

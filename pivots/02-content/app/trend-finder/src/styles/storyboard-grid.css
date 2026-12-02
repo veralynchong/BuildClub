@@ -154,3 +154,21 @@
 .sg-act button:not([data-refine]) { background: transparent; color: var(--muted); font-weight: 500; }
 :root[data-ui="altitude"] .sg-act button[data-refine] { background: var(--navy); color: var(--on-navy); border-color: var(--navy); }
 :root[data-ui="altitude"] .sg-act button:not([data-refine]) { background: transparent; color: var(--muted); }
+
+/* Prompt to edit one shot (1 Dec 2026): one quiet line under the action; suggestions show when you click in. */
+.sg-ask { display: grid; gap: 8px; margin-top: 2px; }
+.sg-ask-box { display: flex; align-items: flex-end; gap: 6px; border: 1px solid var(--line-strong); border-radius: 14px; padding: 5px 5px 5px 12px; background: var(--surface); transition: border-color var(--dur-fast, .15s) ease, box-shadow var(--dur-fast, .15s) ease; }
+.sg-ask-box:focus-within { border-color: var(--sky); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sky) 25%, transparent); }
+.sg-ask-box textarea { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; resize: none; padding: 5px 0; font: 400 13px/1.4 var(--font-sans); color: var(--fg); max-height: 96px; overflow: auto; }
+.sg-ask-box textarea::placeholder { color: var(--muted); }
+.sg-ask-go { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--blue); color: #fff; font-size: 14px; cursor: pointer; display: grid; place-items: center; }
+.sg-ask-go:disabled { background: var(--line-strong); cursor: default; }
+.sg-ask-problem { margin: 0; font-size: 12px; color: var(--no, #b42318); }
+.sg-ask.is-busy .sg-ask-box { opacity: 0.7; }
+:root[data-ui="altitude"] .sg-ask-box textarea:is(:focus, :focus-visible) { outline: none; box-shadow: none; border: 0; } /* the box around it shows focus */
+
+/* "← Back to plans" as a small text link on its own row above the title (1 Dec 2026). */
+.sg-top .sg-back-row { flex: 0 0 100%; }
+:root[data-ui="altitude"] .sg-top .sg-back { font-size: var(--text-sm); color: var(--fg); text-decoration: none; padding: 0; }
+:root[data-ui="altitude"] .sg-top .sg-back:hover { text-decoration: underline; text-underline-offset: 3px; }
+:root[data-ui="altitude"] .sg-top { row-gap: 8px; }

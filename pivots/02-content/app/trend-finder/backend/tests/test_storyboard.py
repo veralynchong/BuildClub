@@ -367,3 +367,46 @@ def test_script_stale_basis_refuses_before_provider_or_spend(client, setup, monk
         assert r.status_code == 409
     assert server.load(f"spend:{server.today()}") == before
     assert client.post("/api/ideas/i1/script", json={"expectedBasis": "bad json"}).status_code == 400
+
+
+# ---- prompt to edit one shot ------------------------------------------------------------------
+
+def test_edit_shot_demo_changes_camera_and_action_without_saving(client, setup):
+    r = client.post("/api/ideas/i1/shots/1/edit", json={"prompt": "closer, from above"})
+    assert r.status_code == 200
+    got = r.json()
+    assert got["source"] == "demo" and got["index"] == 1
+    assert got["fields"]["shot"] == "Close-up, From above: Pour the sauce."
+    assert got["fields"]["framing"] == "overhead" and got["fields"]["angle"] == "top_down"
+    # Nothing is saved: the client merges the fields and saves through PUT /api/ideas.
+    assert client.get("/api/ideas").json()[0]["shots"][1]["shot"] == "Pour the sauce"
+
+
+def test_edit_shot_demo_adds_other_requests_to_the_action(client, setup):
+    got = client.post("/api/ideas/i1/shots/0/edit", json={"prompt": "show the box label"}).json()
+    assert got["fields"]["shot"] == "Close-up of tofu sizzling. Show the box label."
+
+
+def test_edit_shot_rejects_unknown_plan_shot_and_empty_prompt(client, setup):
+    assert client.post("/api/ideas/nope/shots/0/edit", json={"prompt": "x"}).status_code == 404
+    assert client.post("/api/ideas/i1/shots/9/edit", json={"prompt": "x"}).status_code == 404
+    assert client.post("/api/ideas/i1/shots/0/edit", json={"prompt": ""}).status_code == 422
+
+
+def test_edit_shot_with_claude_keeps_valid_camera_values_only(client, setup, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    monkeypatch.setattr(storyboard.assist, "call_claude", lambda *a, **k: json.dumps(
+        {"shot": "Slow pour of the sauce", "line": "", "framing": "close_up", "angle": "sideways", "movement": "pan"}))
+    got = client.post("/api/ideas/i1/shots/1/edit", json={"prompt": "slower pour"}).json()
+    assert got["source"] == "claude"
+    assert got["fields"] == {"shot": "Slow pour of the sauce", "line": None, "framing": "close_up", "angle": None, "movement": "pan"}
+
+
+def test_edit_shot_builds_on_the_shot_the_storyboard_shows(client, setup):
+    got = client.post("/api/ideas/i1/shots/1/edit", json={"prompt": "closer", "current": {"shot": "Pour the sauce slowly", "framing": None}}).json()
+    assert got["fields"]["shot"] == "Close-up: Pour the sauce slowly."
+
+
+def test_edit_shot_demo_keeps_an_earlier_camera_label(client, setup):
+    got = client.post("/api/ideas/i1/shots/1/edit", json={"prompt": "make it faster", "current": {"shot": "Close-up: Pour the sauce. Then stir."}}).json()
+    assert got["fields"]["shot"] == "Close-up: Pour the sauce."

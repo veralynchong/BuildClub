@@ -127,6 +127,7 @@ async function main() {
     await page.getByRole('button', { name: 'Plans', exact: true }).first().click()
     const editLoaded = page.waitForResponse(r => new URL(r.url()).pathname === base + '/edit' && r.request().method() === 'GET' && r.status() === 200)
     await page.getByRole('button', { name: 'Make the video', exact: true }).click()
+    await page.getByRole('button', { name: 'Next: edit video →', exact: true }).click()
     await page.locator('.fc-editor .cv-ed-full').waitFor()
     const loadedProject = await (await editLoaded).json()
     const edit = await api(base + '/edit')

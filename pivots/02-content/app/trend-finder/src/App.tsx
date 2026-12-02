@@ -67,7 +67,6 @@ import {
 import { buildChipGroups, clientTopic, pulseFrom } from './lib/clientChips'
 import type { Pulse } from './lib/clientChips'
 import { isOnSearchPage } from './lib/searchStatus'
-import { useSearchResolve } from './lib/useSearchResolve'
 import { LiveLoading } from './components/LiveLoading'
 import { SearchToast, type SearchNotice } from './components/SearchToast'
 import { SavedToast } from './components/find/SavedStrip'
@@ -80,6 +79,7 @@ import type { Key, Lang, Vars } from './lib/i18n'
 import { AppContext } from './lib/appContext'
 import type { AppContextValue } from './lib/appContext'
 import { ShortlistBoard } from './components/ShortlistBoard'
+import { StoryboardPick } from './components/storyboard/StoryboardPick'
 import { CanvasPick } from './components/CanvasPick'
 import { BoardPick } from './components/BoardPick'
 import { approvedPlans, boardPlans, storyboardTarget } from './lib/canvasPick'
@@ -118,7 +118,8 @@ const SEARCH_PLATFORMS: Platform[] = ['tiktok', 'instagram', 'youtube', 'reddit'
 const sorters: Record<Sort, (a: (typeof videos)[number], b: (typeof videos)[number]) => number> = {
   outlier: (a, b) => outlierScore(b) - outlierScore(a),
   views: (a, b) => b.views - a.views,
-  ratio: (a, b) => viewsPerFollower(b) - viewsPerFollower(a),
+  // Unknown followers (Reddit, Instagram before the profile lookup) go last instead of counting as 1 follower.
+  ratio: (a, b) => (b.followers > 0 ? viewsPerFollower(b) : -1) - (a.followers > 0 ? viewsPerFollower(a) : -1),
   newest: (a, b) => a.daysAgo - b.daysAgo,
   fastest: (a, b) => viewsPerDay(b) - viewsPerDay(a),
 }
@@ -1084,9 +1085,12 @@ export default function App() {
   const inResearch = new Set(myResearch.map((e) => e.videoId))
   // Which of the client's videos (1 to 12) each Research video is filed under, for the Plans cards.
   const videoNoById = new Map<string, number>()
+  // And that Research video's title ("Easy tofu dessert"), which the Plans cards show as the plan's title.
+  const videoTitleById = new Map<string, string>()
   for (const e of myResearch) {
     const slot = e.slotId ? researchSlots.find((s) => s.id === e.slotId && s.clientId === client.id) : undefined
     if (slot) videoNoById.set(e.videoId, slot.number)
+    if (slot?.topic.trim()) videoTitleById.set(e.videoId, slot.topic.trim())
   }
 
   // Saving or planning a real video asks the API for its AI breakdown (about a minute the first time).
@@ -1649,10 +1653,9 @@ export default function App() {
   const onSearchPage = view === 'search' || view === 'results'
   const loadingCard =
     searching && workspace !== 'all' && client !== NO_CLIENT && searching.clientId === client.id && onSearchPage ? searching : null
-  // The card ending while its page is still open, with no error, means the results are in: a failed search sets
-  // its error in the same update, and the switch to the results screen may land a moment later (a view transition).
-  const resolving = useSearchResolve(loadingCard, !searching && !searchError && onSearchPage)
-  const cardSearch = loadingCard ?? (resolving && resolving.card.clientId === client.id && onSearchPage ? resolving.card : null)
+  // The loading card shows only while the search runs; results replace it straight away (the play mark's ~2s
+  // resolve was removed with the pixel animation, 1 Dec 2026).
+  const cardSearch = loadingCard
 
   // Client accounts aren't live yet (see ClientPortal), so a saved client login goes back to the login screen.
   const guideNavigate = useRef<(target: GuidedState) => Promise<boolean>>(async () => false)
@@ -1972,7 +1975,6 @@ export default function App() {
             <LiveLoading
               query={cardSearch.q}
               startedAt={cardSearch.startedAt}
-              resolvedAt={loadingCard ? null : (resolving?.at ?? null)}
               title={
                 cardSearch.step
                   ? `${cardSearch.step}…`
@@ -2142,12 +2144,16 @@ export default function App() {
               formatById={formatById}
               onChangeIdeas={setIdeas}
               onDecide={decide}
-              onOpenPlan={openPlan}
-              onMakeVideo={makeVideo}
+              // The Plans board's Open plan goes straight to the plan's storyboard (1 Dec 2026).
+              onOpenPlan={openStoryboard}
+              // An approved plan goes to its storyboard first (frames, then the shoot); Video edit comes after the footage
+              onMakeVideo={openStoryboard}
               onFindMore={() => setView('search')}
               onReview={() => openReview('shortlist')}
               inResearch={inResearch}
               videoNoById={videoNoById}
+              videoTitleById={videoTitleById}
+              researchVideos={researchSlots.filter((sl) => sl.clientId === client.id).map((sl) => ({ number: sl.number, title: sl.topic.trim() }))}
               onOpenResearch={() => setView('research')}
               focus={boardFocus}
               onFocusDone={clearBoardFocus}
@@ -2188,16 +2194,16 @@ export default function App() {
           )}
 
           {inClient && view === 'storyboardPick' && (
-            <CanvasPick
-              clientId={client.id}
-              clientName={client.name}
+            // Storyboard tab: pick a plan (1 Dec 2026). Replaces the canvas picker, which also listed workspaces.
+            <StoryboardPick
               plans={shownIdeas.filter((i) => i.clientId === client.id)}
               videoById={videoById}
               formatById={formatById}
+              playbackOf={(v) => (guidedRuntime ? (v.id === GUIDED_IDS.videoId ? '/demo-assets/source.mp4' : instagramPlayback(v)) : undefined)}
               onPick={openStoryboard}
-              onWorkspace={openWorkspace}
-              copy={{ title: t('shell.storyboardPick.title'), intro: t('shell.storyboardPick.intro') }}
-              hideCreate
+              slots={researchSlots.filter((sl) => sl.clientId === client.id)}
+              slotOfVideo={new Map(myResearch.filter((e) => e.slotId).map((e) => [e.videoId, e.slotId!]))}
+              onOpenResearch={() => setView('research')}
             />
           )}
 
@@ -2270,7 +2276,9 @@ export default function App() {
                   decide(id, { kind: 'approved' })
                   setCanvasContext((ctx) => ctx?.resource.id === id ? { ...ctx, readOnly: false } : ctx)
                 } : undefined}
-                onBack={() => setView('storyboardPick')}
+                // Back where it was opened from: the Plans board (its Open plan), else the storyboard's plan picker.
+                onBack={() => setView(planFrom === 'shortlist' ? 'shortlist' : 'storyboardPick')}
+                backLabel={planFrom === 'shortlist' ? undefined : t('grid.backStoryboards')}
                 referenceCover={videoById.get(ideas.find((i) => i.id === canvasContext.resource.id)?.videoId ?? '')?.thumbnail}
               />
             </Suspense>

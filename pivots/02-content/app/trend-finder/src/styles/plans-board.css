@@ -101,10 +101,86 @@
   @keyframes plan-modal-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
 }
 
-/* Get review link sits under each card in Waiting for approval, full width. */
-:root[data-ui="altitude"] .plans-card .board-card-actions .board-card-link { flex-basis: 100%; margin-top: var(--space-2xs); }
+/* Get review link on cards in Waiting for approval: a link icon and grey text next to Open storyboard (1 Dec 2026). */
+:root[data-ui="altitude"] .plans-card .board-card-actions .board-card-link {
+  display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 4px 0; border: 0; background: none;
+  font: 500 var(--text-xs)/1.4 var(--font-sans); color: var(--muted); cursor: pointer;
+}
+@media (hover: hover) { :root[data-ui="altitude"] .plans-card .board-card-actions .board-card-link:hover { color: var(--fg); } }
+:root[data-ui="altitude"] .plans-card .board-card-actions .board-card-link:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
 /* Column titles (Still planning, Waiting for approval, Approved, ready to film) are bold; the count stays light. */
 :root[data-ui="altitude"] .plans-col-head h2 { font-weight: 600; }
 :root[data-ui="altitude"] .plans-col-head h2 .plans-count { font-weight: 400; }
 /* Which of the client's videos (1 to 12) the plan is for: a mono label above the title, like "VIDEO 2" on Research. */
 .plans-card-videono { font-family: var(--font-mono); font-size: var(--text-2xs); line-height: 16px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--label); }
+
+/* Plan card text laid out like the Find ideas card (1 Dec 2026): one-line 18px serif title, bold serif numbers with
+   14px blue captions, then a ruled row with the account (left) and the Watch link (right). */
+:root[data-ui="altitude"] .plans-card .board-card-body strong.plans-card-hook.tile-hook {
+  display: block; min-width: 0; padding-right: 32px; white-space: nowrap; /* 32px keeps it clear of the bin */ overflow: hidden; text-overflow: ellipsis;
+  font: 400 var(--text-lg)/1.3 var(--font-serif); letter-spacing: -0.01em;
+}
+:root[data-ui="altitude"] .plans-card .tile-cmp { margin-top: var(--space-base); padding-block: 16px; } /* as Find ideas */
+:root[data-ui="altitude"] .plans-card .tile-cmp :is(.cmp-from, .cmp-to) { color: var(--fg); }
+:root[data-ui="altitude"] .plans-card :is(.tile-meta, .tile-cmp .cmp-cap) { color: var(--label); font-size: var(--text-ms); font-weight: 600; white-space: nowrap; }
+:root[data-ui="altitude"] .plans-card .plans-card-foot { margin-top: 8px; padding-top: 12px; } /* as Find ideas */
+:root[data-ui="altitude"] .plans-card .plans-card-foot .tile-link { cursor: pointer; }
+/* 16px more room at the top and bottom of each plan card (12px → 28px). */
+:root[data-ui="altitude"] .board-card.plans-card { padding-top: 28px; padding-bottom: 28px; }
+:root[data-ui="altitude"] .plans-card .plans-card-discard { top: 24px; }
+
+/* Videos approved this month: a progress bar under "Drag a card to move it." (replaces the ring, 1 Dec 2026).
+   Big enough to catch the eye: 40px serif count, 18px label, a 16px-tall bar. */
+:root[data-ui="altitude"] .plans-progress { display: grid; gap: var(--space-base); margin-top: 24px; padding-block: 16px 20px; /* 48px above and below */ width: 560px; max-width: 100%; }
+:root[data-ui="altitude"] .plans-progress-text { font-size: var(--text-lg); line-height: 1.3; }
+:root[data-ui="altitude"] .plans-progress-text .muted { color: var(--fg); }
+:root[data-ui="altitude"] .plans-progress-num { font-family: var(--font-serif); font-weight: 600; font-size: 40px; line-height: 1; letter-spacing: -0.02em; color: var(--blue); font-variant-numeric: tabular-nums; }
+:root[data-ui="altitude"] .plans-progress-track { position: relative; height: 16px; border-radius: var(--radius-pill); background: var(--line); overflow: hidden; }
+:root[data-ui="altitude"] .plans-progress-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--blue); transition: width var(--dur-slow, 0.4s) var(--ease, ease); }
+/* "Drag a card to move it.": 16px, bold. */
+:root[data-ui="altitude"] .client.board .client-head p.plans-intro { font-size: var(--text-body); font-weight: 600; }
+/* Plans header centred: title, intro and the monthly progress bar (Video edit shares .client-head, so scoped by .plans-intro). */
+:root[data-ui="altitude"] .client.board .client-head:has(.plans-intro) { justify-content: center; text-align: center; }
+:root[data-ui="altitude"] .client.board .client-head:has(.plans-intro) > div:first-child { justify-items: center; }
+:root[data-ui="altitude"] .client.board .client-head:has(.plans-intro) .plans-progress { justify-self: center; }
+
+/* Font sizes matched to the reference build (1 Dec 2026), sizes only: intro 15px, monthly count 28px with a 13px label.
+   The cards keep their earlier sizes so the title and views lead: title 18px, usual 18px → views 26px, arrow 16px,
+   captions and account 14px. */
+:root[data-ui="altitude"] .plans-card .tile-cmp .cmp-from { font-size: 18px; }
+:root[data-ui="altitude"] .plans-card .tile-cmp .cmp-to { font-size: 26px; }
+:root[data-ui="altitude"] .plans-card .tile-cmp .cmp-arrow { font-size: var(--text-body); }
+:root[data-ui="altitude"] .client.board .client-head p.plans-intro { font-size: var(--text-base); }
+:root[data-ui="altitude"] .plans-progress-num { font-size: var(--text-3xl); }
+:root[data-ui="altitude"] .plans-progress-text { font-size: var(--text-sm); }
+
+/* Compact plan card (1 Dec 2026): a small uncropped 9:16 video, then "VIDEO 1", the title on up to two lines and the
+   account in grey; Open plan and any other buttons in a row under everything, from the card's left edge. */
+:root[data-ui="altitude"] .board-card.plans-card { grid-template-columns: 56px minmax(0, 1fr); column-gap: 14px; row-gap: 14px; padding: 16px; }
+:root[data-ui="altitude"] .plans-card > .thumb { aspect-ratio: 9 / 16; width: 100%; align-self: start; }
+:root[data-ui="altitude"] .plans-card > .board-card-body { gap: 4px; padding-right: 28px; /* clear of the bin */ }
+:root[data-ui="altitude"] .plans-card .board-card-body strong.plans-card-hook {
+  font: 600 var(--text-body)/1.3 var(--font-sans); letter-spacing: 0; color: var(--fg);
+  white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+:root[data-ui="altitude"] .plans-card .plans-card-handle { font-size: var(--text-sm); color: var(--muted); }
+:root[data-ui="altitude"] .plans-card .plans-card-videono { color: var(--blue); }
+:root[data-ui="altitude"] .plans-card .plans-card-discard { top: 10px; right: 10px; }
+:root[data-ui="altitude"] .plans-card > .board-card-actions { grid-column: 1 / -1; gap: 8px; }
+/* Usual views → views under the account, as in the approved card (1 Dec 2026): serif numbers, the views number larger,
+   grey captions. Overrides the earlier plan-card number and caption sizes. */
+:root[data-ui="altitude"] .plans-card .plans-card-cmp.tile-cmp { display: grid; grid-template-columns: auto auto auto; align-items: baseline; margin-top: 10px; padding-block: 0; column-gap: 10px; row-gap: 2px; justify-content: start; }
+:root[data-ui="altitude"] .plans-card .plans-card-cmp :is(.cmp-from, .cmp-to) { font-family: var(--font-serif); font-weight: 400; line-height: 1.1; }
+:root[data-ui="altitude"] .plans-card .plans-card-cmp .cmp-from { font-size: var(--text-lg); color: var(--muted); }
+:root[data-ui="altitude"] .plans-card .plans-card-cmp .cmp-to { font-size: var(--text-2xl); color: var(--fg); }
+:root[data-ui="altitude"] .plans-card .plans-card-cmp .cmp-arrow { font-size: var(--text-sm); color: var(--muted); }
+:root[data-ui="altitude"] .plans-card .plans-card-cmp .cmp-cap { font-size: var(--text-sm); font-weight: 400; color: var(--muted); white-space: nowrap; }
+/* "Video 1" as the same sky-blue pill with navy text as Research and the Storyboard picker (1 Dec 2026). */
+:root[data-ui="altitude"] .plans-card .plans-card-videono {
+  display: inline-flex; align-items: center; width: fit-content; justify-self: start; padding: 4px 10px; margin-bottom: 4px;
+  border-radius: 999px; background: var(--sky); color: var(--navy);
+  font: 600 var(--text-xs)/1.5 var(--font-sans); letter-spacing: normal; text-transform: none;
+}
+/* A Research video with no plan yet (1 Dec 2026): striped empty frame, title, "No plan yet", and Add in Research. */
+:root[data-ui="altitude"] .plans-card.plans-card-empty { cursor: default; }
+:root[data-ui="altitude"] .plans-card-empty-frame { grid-column: 1; grid-row: 1; align-self: start; aspect-ratio: 9 / 16; width: 100%; border-radius: var(--radius-xs); background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, color-mix(in srgb, var(--line) 60%, var(--surface-2)) 6px 7px); }

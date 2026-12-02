@@ -61,6 +61,12 @@ export const en = {
   'grid.regenerateFrame': 'Regenerate this frame',
   'grid.generateAll': 'Generate all frames · {price}',
   'grid.generateAllTitle': 'Makes the {n} shots that have no frame yet, one after another. Total {price}.',
+  'grid.ask.label': 'Change shot {n}',
+  'grid.ask.placeholder': 'Ask to change shot {n}…',
+  'grid.ask.busy': 'Changing the shot…',
+  'grid.ask.send': 'Send',
+  'grid.backStoryboards': 'Back to storyboards',
+  'grid.ask.unavailable': 'This storyboard can’t be changed by a prompt.',
 }
 
 export const zhHant: Record<keyof typeof en, string> = {
@@ -124,4 +130,10 @@ export const zhHant: Record<keyof typeof en, string> = {
   'grid.regenerateFrame': '重新產生這一格',
   'grid.generateAll': '產生全部畫面 · {price}',
   'grid.generateAllTitle': '依序產生還沒有畫面的 {n} 個鏡頭，共 {price}。',
+  'grid.ask.label': '修改第 {n} 個鏡頭',
+  'grid.ask.placeholder': '輸入想怎麼改第 {n} 個鏡頭…',
+  'grid.ask.busy': '正在修改鏡頭…',
+  'grid.ask.send': '送出',
+  'grid.backStoryboards': '回到分鏡',
+  'grid.ask.unavailable': '這個分鏡無法用文字指示修改。',
 }
