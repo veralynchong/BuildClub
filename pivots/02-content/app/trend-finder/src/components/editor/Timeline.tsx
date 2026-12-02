@@ -17,6 +17,7 @@ const PAD_PX = 16 // room after the last bar
 const LANE_NAME: Record<LaneId, Key> = { text: 'editor.lane.text', captions: 'editor.lane.captions', video: 'editor.lane.video', voice: 'editor.lane.voice', music: 'editor.lane.music' }
 const LANE_ICON = { text: 'text', captions: 'captions', video: 'film', voice: 'mic', music: 'music' } as const
 const HIDDEN_LANES: LaneId[] = ['voice']
+const CANVAS = false // the node canvas is removed from the app (2 Dec 2026)
 
 // Which lanes can be hidden (they draw something) and which muted (they make sound).
 const CAN_HIDE: Record<LaneId, boolean> = { text: true, captions: true, video: true, voice: false, music: false }
@@ -113,6 +114,8 @@ export function Timeline(props: Props) {
   const openMenu = (clipId: string, e: React.MouseEvent) => {
     e.preventDefault()
     onSelect({ lane: 'video', id: clipId })
+    // The menu's only item was "Show on canvas"; the canvas is gone from the app (2 Dec 2026), so right-click just selects.
+    if (!CANVAS) return
     const r = box.current?.getBoundingClientRect()
     setMenu({ clipId, x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0) })
   }

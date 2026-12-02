@@ -39,6 +39,8 @@ import { DEFAULT_FILTERS } from './lib/resultFilters'
 import { GuidedTour } from './components/demo/GuidedTour'
 
 const SHOW_GUIDE_CARD = false
+// The node canvas is removed from the app (2 Dec 2026): the editor still runs inside CanvasScreen, but nothing opens the canvas itself.
+const SHOW_CANVAS = false
 import type { CanvasGuideActions, CanvasGuideState } from './components/canvas/CanvasScreen'
 import type { Client, ContentType, Format, Platform, Shot, Video } from './types'
 import { adoptBreakdownShots } from './lib/hooks'
@@ -1294,7 +1296,9 @@ export default function App() {
   }
 
   // The plan's canvas with the editor closed, as the sidebar's Canvas opens it.
+  // Since 2 Dec 2026 the node canvas is removed from the app: anything that opened it opens the plan's storyboard instead.
   const openPlanCanvas = (ideaId: string) => {
+    if (!SHOW_CANVAS) return openStoryboard(ideaId)
     const idea = ideas.find((i) => i.id === ideaId)
     const format = idea && formatById.get(videoById.get(idea.videoId)?.formatId ?? '')
     if (!idea) return
@@ -1625,6 +1629,7 @@ export default function App() {
       if (view === 'storyboard' && canvasContext?.resource.kind === 'legacy-plan' && canvasContext.resource.id === target.open) return
       return withCanvasLeave(() => openStoryboard(target.open))
     }
+    if (v === 'canvas' && !SHOW_CANVAS) return navTo('storyboard')
     if (v === 'canvas') {
       const plans = boardPlans(shownIdeas, client.id)
       if (plans.length === 1) {
@@ -2185,7 +2190,7 @@ export default function App() {
             <SettingsScreen client={client} onChange={updateClient} ideas={ideas} videoById={videoById} formatById={formatById} />
           )}
 
-          {inClient && view === 'canvasPick' && (
+          {SHOW_CANVAS && inClient && view === 'canvasPick' && (
             <CanvasPick
               clientId={client.id}
               clientName={client.name}
@@ -2255,6 +2260,9 @@ export default function App() {
                   // Opened from the storyboard: Back returns to that plan's storyboard.
                   // The canvas already ran its leave guard; flipping the editor flag through setView would remount it first.
                   if (planFrom === 'storyboard') withScreenTransition(() => { setCanvasEditor(false); setViewRaw('storyboard') })
+                  // Opened from Video edit (the editor first): Back returns to the Video edit folder, not the canvas (2 Dec 2026).
+                  else if (planFrom === 'editPick') withScreenTransition(() => { setCanvasEditor(false); setViewRaw('editPick') })
+                  else if (!SHOW_CANVAS) withScreenTransition(() => { setCanvasEditor(false); setViewRaw('editPick') })
                   else setView('canvasPick')
                 }}
                 openEditor={canvasEditor}
