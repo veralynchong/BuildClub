@@ -8,6 +8,7 @@ import { Icon } from './icons'
 
 const SHOW_FIRST_CUT = false
 const SHOW_START_ACTIONS = false
+const SHOW_TOOLS = false
 
 interface Props {
   planId: string | null
@@ -274,13 +275,14 @@ export function ChatPanel({ planId, readOnly, getProject, onApply, lastAiLabel, 
       {!planId && <p className="muted small cv-ed-chat-ro">{t('editor.chat.noPlan')}</p>}
       {readOnly && <p className="muted small cv-ed-chat-ro">{t('editor.readOnly')}</p>}
       <div className="cv-ed-aia-composer">
-        <div className="cv-ed-aia-tools" data-off={off || empty || undefined}>
+        {/* The tool pills (Trim, Captions, Music, Text, Voiceover, Brand) are hidden (2 Dec 2026); set SHOW_TOOLS to bring them back. */}
+        {SHOW_TOOLS && <div className="cv-ed-aia-tools" data-off={off || empty || undefined}>
           {TOOLS.map((k) => (
             <button key={k} type="button" className="cv-ed-aia-tool" data-tool={k} disabled={off || empty || busy} onClick={() => tool(t(`editor.a.tool.${k}.say`))}>
               {t(`editor.a.tool.${k}`)}
             </button>
           ))}
-        </div>
+        </div>}
         <form className="cv-ed-chat-form" onSubmit={(e) => { e.preventDefault(); void send(draft) }}>
           <input
             ref={inputRef}
