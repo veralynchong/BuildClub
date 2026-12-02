@@ -106,6 +106,8 @@
 :root[data-ui="altitude"] :is(.fd-results, .fd-block) .tile-cmp .cmp-cap,
 :root[data-ui="altitude"] .fd-results .best-compare .cmp-cap,
 :root[data-ui="altitude"] .fd-results .tile-meta { color: var(--label); }
+/* Results page: account names and the blue captions under the numbers at 14px, semibold (1 Dec 2026) */
+:root[data-ui="altitude"] .fd-results :is(.tile-meta, .best-handle, .tile-cmp .cmp-cap, .best-compare .cmp-cap) { font-size: var(--text-ms); font-weight: 600; }
 :root[data-ui="altitude"] .fd-cmp { column-gap: 6px; row-gap: 0; margin: 0; }
 :root[data-ui="altitude"] .fd-cmp .cmp-from { font-size: var(--text-ms); }
 :root[data-ui="altitude"] .fd-cmp .cmp-to { font-size: var(--text-lg); }
@@ -176,7 +178,7 @@
 :root[data-ui="altitude"] .fd-results .fp-chip-row { align-items: center; }
 :root[data-ui="altitude"] .fd-clear { font-size: var(--text-sm); }
 /* Best to copy and the grid sit inside their blocks: the block is the card */
-:root[data-ui="altitude"] .fd-best .fd-box { display: grid; gap: var(--space-xl); padding: 18px 20px 20px; }
+:root[data-ui="altitude"] .fd-best .fd-box { display: grid; gap: 34px; padding: 34px 20px 36px; }
 :root[data-ui="altitude"] .fd-best .best-head { margin: 0; }
 :root[data-ui="altitude"] .fd-best .best {
   grid-template-columns: minmax(140px, 190px) minmax(0, 1fr); gap: 28px; align-items: start;
@@ -184,8 +186,8 @@
 }
 :root[data-ui="altitude"] .fd-best .best-title { font-size: var(--text-3xl); line-height: 1.1; }
 :root[data-ui="altitude"] .fd-best .best-body { gap: var(--space-base); }
-:root[data-ui="altitude"] .fd-all .fd-box { display: grid; gap: var(--space-xl); padding: 18px 20px 20px; }
-:root[data-ui="altitude"] .fd-grid-title { margin: 0; font-size: var(--text-2xl); line-height: 1.15; }
+:root[data-ui="altitude"] .fd-all .fd-box { display: grid; gap: 34px; padding: 18px 20px 20px; }
+:root[data-ui="altitude"] .fd-grid-title { margin: 0; font-size: var(--text-3xl); line-height: 1.1; }
 /* "New" pin on a cover */
 :root[data-ui="altitude"] .fd-cover { position: relative; display: block; }
 :root[data-ui="altitude"] .fd-newpin {
@@ -341,3 +343,37 @@
   :root[data-ui="altitude"] .rs-saved { grid-area: saved; justify-self: end; font-size: var(--text-sm); }
   :root[data-ui="altitude"] .rs-act { grid-area: act; }
 }
+
+/* All videos sits on the page with no folder: no tab (kept for screen readers), box, border or corner marks. */
+:root[data-ui="altitude"] .fd-all .fd-box { background: none; border: 0; border-radius: 0; padding: 0; }
+:root[data-ui="altitude"] .fd-all .fd-box::before,
+:root[data-ui="altitude"] .fd-all .fd-box::after { content: none; }
+/* 80px between Best to copy and All videos (1 Dec 2026): the page's 28px gap plus 52px; no rule. */
+:root[data-ui="altitude"] .fd-results .fd-best + .fd-all { margin-top: 52px; }
+/* 80px between the "We found …" line and Best to copy: the page's 28px gap plus 52px. */
+:root[data-ui="altitude"] .fd-results .fd-best { margin-top: 52px; }
+/* "View more videos" under the first 8 of All videos, centred. */
+:root[data-ui="altitude"] .fd-results .fd-viewmore { justify-self: center; }
+/* Best to copy body laid out like the All videos cards (1 Dec 2026): title, numbers (bold serif), a grey rule with
+   the account left and the Watch link right, then the action buttons. The account takes the cards' blue. */
+:root[data-ui="altitude"] .fd-best .best-compare :is(.cmp-from, .cmp-to) { font-weight: 600; }
+:root[data-ui="altitude"] .fd-best .best-foot { margin-top: 12px; margin-bottom: 12px; }
+:root[data-ui="altitude"] .fd-best .best-foot .best-handle { margin-top: 0; color: var(--label); }
+
+/* Font sizes matched to the reference build (1 Dec 2026), sizes only: captions and account 12px, Best to copy
+   account 13px, the All videos header 24px. */
+:root[data-ui="altitude"] .fd-results :is(.tile-meta, .tile-cmp .cmp-cap, .best-compare .cmp-cap) { font-size: var(--text-xs); }
+:root[data-ui="altitude"] .fd-results .best-handle { font-size: var(--text-sm); }
+:root[data-ui="altitude"] .fd-results .fd-all .fd-grid-title { font-size: var(--text-2xl); }
+:root[data-ui="altitude"] .fd-results .fd-best .tile-foot :is(.tile-meta, .best-handle) { font-size: var(--text-sm); }
+
+/* All other videos cards keep their earlier sizes (1 Dec 2026), so the title and the views number lead clearly:
+   title 18px, usual 18px → views 26px, arrow 16px, captions and account 14px. Undoes the reference-matched sizes above for this grid only. */
+:root[data-ui="altitude"] .fd-results .fd-all .tile-hook { font-size: var(--text-lg); }
+:root[data-ui="altitude"] .fd-results .fd-all .tile-cmp .cmp-from { font-size: 18px; }
+:root[data-ui="altitude"] .fd-results .fd-all .tile-cmp .cmp-to { font-size: 26px; }
+:root[data-ui="altitude"] .fd-results .fd-all .tile-cmp .cmp-arrow { font-size: var(--text-body); }
+:root[data-ui="altitude"] .fd-results .fd-all :is(.tile-meta, .tile-cmp .cmp-cap) { font-size: var(--text-ms); }
+
+/* 2 Dec 2026: Best to copy's blue captions and account match the All videos cards (14px). */
+:root[data-ui="altitude"] .fd-results .fd-best :is(.best-compare .cmp-cap, .best-handle, .tile-foot .tile-meta) { font-size: var(--text-ms); }

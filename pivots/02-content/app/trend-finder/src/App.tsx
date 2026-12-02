@@ -37,6 +37,10 @@ import { canvasStepFor } from './lib/guided/canvasTour'
 import { GUIDED_IDS } from './lib/guided/contracts'
 import { DEFAULT_FILTERS } from './lib/resultFilters'
 import { GuidedTour } from './components/demo/GuidedTour'
+
+const SHOW_GUIDE_CARD = false
+// The node canvas is removed from the app (2 Dec 2026): the editor still runs inside CanvasScreen, but nothing opens the canvas itself.
+const SHOW_CANVAS = false
 import type { CanvasGuideActions, CanvasGuideState } from './components/canvas/CanvasScreen'
 import type { Client, ContentType, Format, Platform, Shot, Video } from './types'
 import { adoptBreakdownShots } from './lib/hooks'
@@ -67,7 +71,6 @@ import {
 import { buildChipGroups, clientTopic, pulseFrom } from './lib/clientChips'
 import type { Pulse } from './lib/clientChips'
 import { isOnSearchPage } from './lib/searchStatus'
-import { useSearchResolve } from './lib/useSearchResolve'
 import { LiveLoading } from './components/LiveLoading'
 import { SearchToast, type SearchNotice } from './components/SearchToast'
 import { SavedToast } from './components/find/SavedStrip'
@@ -80,9 +83,11 @@ import type { Key, Lang, Vars } from './lib/i18n'
 import { AppContext } from './lib/appContext'
 import type { AppContextValue } from './lib/appContext'
 import { ShortlistBoard } from './components/ShortlistBoard'
+import { StoryboardPick } from './components/storyboard/StoryboardPick'
+import { EditPick } from './components/editor/EditPick'
 import { CanvasPick } from './components/CanvasPick'
 import { BoardPick } from './components/BoardPick'
-import { approvedPlans, boardPlans, storyboardTarget } from './lib/canvasPick'
+import { boardPlans, storyboardTarget } from './lib/canvasPick'
 import type { CanvasContext as CanvasResource, Workspace as CanvasWorkspace } from './lib/canvas/resource'
 import { hasMissingLegacyPlan } from './lib/canvas/resource'
 import { readFullscreen, writeFullscreen } from './lib/canvas/shell'
@@ -118,7 +123,8 @@ const SEARCH_PLATFORMS: Platform[] = ['tiktok', 'instagram', 'youtube', 'reddit'
 const sorters: Record<Sort, (a: (typeof videos)[number], b: (typeof videos)[number]) => number> = {
   outlier: (a, b) => outlierScore(b) - outlierScore(a),
   views: (a, b) => b.views - a.views,
-  ratio: (a, b) => viewsPerFollower(b) - viewsPerFollower(a),
+  // Unknown followers (Reddit, Instagram before the profile lookup) go last instead of counting as 1 follower.
+  ratio: (a, b) => (b.followers > 0 ? viewsPerFollower(b) : -1) - (a.followers > 0 ? viewsPerFollower(a) : -1),
   newest: (a, b) => a.daysAgo - b.daysAgo,
   fastest: (a, b) => viewsPerDay(b) - viewsPerDay(a),
 }
@@ -141,7 +147,8 @@ function restoreTab(workspace: Workspace): View {
   if (workspace === 'all') return 'overview'
   if (saved === 'results') return 'search'
   if (saved === 'plan' || saved === 'canvas' || saved === 'storyboard' || saved === 'storyboardPick' || saved === 'board' || saved === 'review') return 'shortlist'
-  if (saved === 'home' || saved === 'search' || saved === 'research' || saved === 'shortlist' || saved === 'settings' || saved === 'boardPick') return saved
+  if (saved === 'home') return 'search' // the client Dashboard is removed (2 Dec 2026)
+  if (saved === 'search' || saved === 'research' || saved === 'shortlist' || saved === 'settings' || saved === 'boardPick') return saved
   return 'search'
 }
 
@@ -214,7 +221,9 @@ export default function App() {
     apply()
     return true
   }, [])
-  const setView = useCallback((next: View) => {
+  const setView = useCallback((target: View) => {
+    // The client Dashboard is removed (2 Dec 2026): anything that opened it opens Find ideas.
+    const next: View = target === 'home' ? 'search' : target
     const apply = () => {
       if (next === viewRef.current) return setViewRaw(next)
       withScreenTransition(() => setViewRaw(next))
@@ -1084,9 +1093,12 @@ export default function App() {
   const inResearch = new Set(myResearch.map((e) => e.videoId))
   // Which of the client's videos (1 to 12) each Research video is filed under, for the Plans cards.
   const videoNoById = new Map<string, number>()
+  // And that Research video's title ("Easy tofu dessert"), which the Plans cards show as the plan's title.
+  const videoTitleById = new Map<string, string>()
   for (const e of myResearch) {
     const slot = e.slotId ? researchSlots.find((s) => s.id === e.slotId && s.clientId === client.id) : undefined
     if (slot) videoNoById.set(e.videoId, slot.number)
+    if (slot?.topic.trim()) videoTitleById.set(e.videoId, slot.topic.trim())
   }
 
   // Saving or planning a real video asks the API for its AI breakdown (about a minute the first time).
@@ -1280,13 +1292,16 @@ export default function App() {
   const openCanvas = (idea: SavedIdea, formatShots: Shot[], editor = false) => {
     if (!idea.shots) setIdeas((prev) => prev.map((i) => (i.id === idea.id ? { ...i, shots: fillShotIds(formatShots) } : i)))
     const v = videoById.get(idea.videoId)
-    setCanvasContext({ resource: { kind: 'legacy-plan', id: idea.id }, clientId: idea.clientId, title: v ? planName(v, formatById.get(v.formatId)) : idea.id, readOnly: idea.status !== 'approved', shots: idea.shots ?? fillShotIds(formatShots) })
+    // Since 2 Dec 2026 the video editor (Video edit) works on any plan; the node canvas still needs an approved plan.
+    setCanvasContext({ resource: { kind: 'legacy-plan', id: idea.id }, clientId: idea.clientId, title: v ? planName(v, formatById.get(v.formatId)) : idea.id, readOnly: !editor && idea.status !== 'approved', shots: idea.shots ?? fillShotIds(formatShots) })
     setCanvasEditor(editor)
     setView('canvas')
   }
 
   // The plan's canvas with the editor closed, as the sidebar's Canvas opens it.
+  // Since 2 Dec 2026 the node canvas is removed from the app: anything that opened it opens the plan's storyboard instead.
   const openPlanCanvas = (ideaId: string) => {
+    if (!SHOW_CANVAS) return openStoryboard(ideaId)
     const idea = ideas.find((i) => i.id === ideaId)
     const format = idea && formatById.get(videoById.get(idea.videoId)?.formatId ?? '')
     if (!idea) return
@@ -1617,6 +1632,7 @@ export default function App() {
       if (view === 'storyboard' && canvasContext?.resource.kind === 'legacy-plan' && canvasContext.resource.id === target.open) return
       return withCanvasLeave(() => openStoryboard(target.open))
     }
+    if (v === 'canvas' && !SHOW_CANVAS) return navTo('storyboard')
     if (v === 'canvas') {
       const plans = boardPlans(shownIdeas, client.id)
       if (plans.length === 1) {
@@ -1625,9 +1641,10 @@ export default function App() {
       }
       return setView('canvasPick')
     }
-    // Sidebar "Video edit" (12 Nov 2026): an approved plan's canvas with the editor open. One plan opens straight away.
+    // Sidebar "Video edit" (12 Nov 2026): a plan's canvas with the editor open. One plan opens straight away.
+    // Since 2 Dec 2026 any plan opens (the Approve step was removed from the Storyboard), not only approved ones.
     if (v === 'editPick') {
-      const plans = approvedPlans(shownIdeas, client.id)
+      const plans = boardPlans(shownIdeas, client.id)
       if (plans.length === 1) {
         if (view === 'canvas' && canvasEditor && canvasContext?.resource.kind === 'legacy-plan' && canvasContext.resource.id === plans[0].id) return
         return withCanvasLeave(() => makeVideo(plans[0].id))
@@ -1649,10 +1666,9 @@ export default function App() {
   const onSearchPage = view === 'search' || view === 'results'
   const loadingCard =
     searching && workspace !== 'all' && client !== NO_CLIENT && searching.clientId === client.id && onSearchPage ? searching : null
-  // The card ending while its page is still open, with no error, means the results are in: a failed search sets
-  // its error in the same update, and the switch to the results screen may land a moment later (a view transition).
-  const resolving = useSearchResolve(loadingCard, !searching && !searchError && onSearchPage)
-  const cardSearch = loadingCard ?? (resolving && resolving.card.clientId === client.id && onSearchPage ? resolving.card : null)
+  // The loading card shows only while the search runs; results replace it straight away (the play mark's ~2s
+  // resolve was removed with the pixel animation, 1 Dec 2026).
+  const cardSearch = loadingCard
 
   // Client accounts aren't live yet (see ClientPortal), so a saved client login goes back to the login screen.
   const guideNavigate = useRef<(target: GuidedState) => Promise<boolean>>(async () => false)
@@ -1972,7 +1988,6 @@ export default function App() {
             <LiveLoading
               query={cardSearch.q}
               startedAt={cardSearch.startedAt}
-              resolvedAt={loadingCard ? null : (resolving?.at ?? null)}
               title={
                 cardSearch.step
                   ? `${cardSearch.step}…`
@@ -2142,12 +2157,16 @@ export default function App() {
               formatById={formatById}
               onChangeIdeas={setIdeas}
               onDecide={decide}
-              onOpenPlan={openPlan}
-              onMakeVideo={makeVideo}
+              // The Plans board's Open plan goes straight to the plan's storyboard (1 Dec 2026).
+              onOpenPlan={openStoryboard}
+              // An approved plan goes to its storyboard first (frames, then the shoot); Video edit comes after the footage
+              onMakeVideo={openStoryboard}
               onFindMore={() => setView('search')}
               onReview={() => openReview('shortlist')}
               inResearch={inResearch}
               videoNoById={videoNoById}
+              videoTitleById={videoTitleById}
+              researchVideos={researchSlots.filter((sl) => sl.clientId === client.id).map((sl) => ({ number: sl.number, title: sl.topic.trim() }))}
               onOpenResearch={() => setView('research')}
               focus={boardFocus}
               onFocusDone={clearBoardFocus}
@@ -2175,7 +2194,7 @@ export default function App() {
             <SettingsScreen client={client} onChange={updateClient} ideas={ideas} videoById={videoById} formatById={formatById} />
           )}
 
-          {inClient && view === 'canvasPick' && (
+          {SHOW_CANVAS && inClient && view === 'canvasPick' && (
             <CanvasPick
               clientId={client.id}
               clientName={client.name}
@@ -2188,28 +2207,30 @@ export default function App() {
           )}
 
           {inClient && view === 'storyboardPick' && (
-            <CanvasPick
-              clientId={client.id}
-              clientName={client.name}
+            // Storyboard tab: pick a plan (1 Dec 2026). Replaces the canvas picker, which also listed workspaces.
+            <StoryboardPick
               plans={shownIdeas.filter((i) => i.clientId === client.id)}
               videoById={videoById}
               formatById={formatById}
+              playbackOf={(v) => (guidedRuntime ? (v.id === GUIDED_IDS.videoId ? '/demo-assets/source.mp4' : instagramPlayback(v)) : undefined)}
               onPick={openStoryboard}
-              onWorkspace={openWorkspace}
-              copy={{ title: t('shell.storyboardPick.title'), intro: t('shell.storyboardPick.intro') }}
-              hideCreate
+              slots={researchSlots.filter((sl) => sl.clientId === client.id)}
+              slotOfVideo={new Map(myResearch.filter((e) => e.slotId).map((e) => [e.videoId, e.slotId!]))}
+              onOpenResearch={() => setView('research')}
             />
           )}
 
           {inClient && view === 'editPick' && (
-            <BoardPick
-              clientName={client.name}
-              plans={approvedPlans(shownIdeas, client.id)}
+            // Video edit tab: pick a video (2 Dec 2026, option A). The same cards as the Storyboards picker.
+            <EditPick
+              plans={boardPlans(shownIdeas, client.id)}
               videoById={videoById}
               formatById={formatById}
+              playbackOf={(v) => (guidedRuntime ? (v.id === GUIDED_IDS.videoId ? '/demo-assets/source.mp4' : instagramPlayback(v)) : undefined)}
               onPick={makeVideo}
-              onGoPlans={() => setView('shortlist')}
-              copy={{ title: t('shell.editPick.title'), intro: t('shell.editPick.intro'), empty: t('shell.editPick.empty'), go: t('shell.side.plans') }}
+              slots={researchSlots.filter((sl) => sl.clientId === client.id)}
+              slotOfVideo={new Map(myResearch.filter((e) => e.slotId).map((e) => [e.videoId, e.slotId!]))}
+              onOpenResearch={() => setView('research')}
             />
           )}
 
@@ -2243,6 +2264,9 @@ export default function App() {
                   // Opened from the storyboard: Back returns to that plan's storyboard.
                   // The canvas already ran its leave guard; flipping the editor flag through setView would remount it first.
                   if (planFrom === 'storyboard') withScreenTransition(() => { setCanvasEditor(false); setViewRaw('storyboard') })
+                  // Opened from Video edit (the editor first): Back returns to the Video edit folder, not the canvas (2 Dec 2026).
+                  else if (planFrom === 'editPick') withScreenTransition(() => { setCanvasEditor(false); setViewRaw('editPick') })
+                  else if (!SHOW_CANVAS) withScreenTransition(() => { setCanvasEditor(false); setViewRaw('editPick') })
                   else setView('canvasPick')
                 }}
                 openEditor={canvasEditor}
@@ -2270,7 +2294,9 @@ export default function App() {
                   decide(id, { kind: 'approved' })
                   setCanvasContext((ctx) => ctx?.resource.id === id ? { ...ctx, readOnly: false } : ctx)
                 } : undefined}
-                onBack={() => setView('storyboardPick')}
+                // Back where it was opened from: the Plans board (its Open plan), else the storyboard's plan picker.
+                onBack={() => setView(planFrom === 'shortlist' ? 'shortlist' : 'storyboardPick')}
+                backLabel={planFrom === 'shortlist' ? undefined : t('grid.backStoryboards')}
                 referenceCover={videoById.get(ideas.find((i) => i.id === canvasContext.resource.id)?.videoId ?? '')?.thumbnail}
               />
             </Suspense>
@@ -2328,7 +2354,8 @@ export default function App() {
         </main>
       </div>
 
-      {guidedRuntime && guideState && !openVideoId && !pendingSave && <GuidedTour state={guideState} lang={lang} busy={!!cardSearch || !!guideTarget || guideNavigating || (view === 'canvas' && guideCanvas.busy)} error={guideError}
+      {/* The Prepared demo step card is hidden (2 Dec 2026); the guided demo data still runs. Set SHOW_GUIDE_CARD to bring it back. */}
+      {SHOW_GUIDE_CARD && guidedRuntime && guideState && !openVideoId && !pendingSave && <GuidedTour state={guideState} lang={lang} busy={!!cardSearch || !!guideTarget || guideNavigating || (view === 'canvas' && guideCanvas.busy)} error={guideError}
         onNext={() => moveGuide('next')} onPrevious={() => moveGuide('previous')}
         canContinue={canvasCanContinue} onSkip={() => moveGuide('next', true)}
         onRoute={(route) => setGuideTarget({ ...guideState, stepId: 'canvas', route, canvasStep: 'shots', skippedCanvasSteps: [] })}

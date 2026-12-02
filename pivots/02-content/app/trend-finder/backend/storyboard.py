@@ -24,7 +24,7 @@ import generations
 from fastapi import APIRouter
 from fastapi.responses import FileResponse, JSONResponse
 from models import Shot
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 SCRIPT_USD = 0.03  # one Claude call that writes every line of a plan
 ONE_SHOT_USD = 0.01  # one Claude call for a single shot
@@ -42,6 +42,11 @@ Refund = Callable[[str, float], None]
 class ScriptRequest(BaseModel):
     force: bool = False  # also rewrite shots the user edited
     expectedBasis: Optional[str] = None  # refuse an unsaved/stale client draft before generating
+
+
+class EditRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=500)  # what the person wants changed, in their words
+    current: Optional[dict] = None  # the shot as the storyboard shows it (may hold edits not saved yet)
 
 
 class FrameRequest(BaseModel):
@@ -120,6 +125,88 @@ def claude_lines(client: Optional[dict], idea: dict, shots: list[Shot], targets:
     text = json.dumps(facts, ensure_ascii=False)
     return parse_answer(assist.call_claude(assist.CHEAP_MODEL, SYSTEM, [{"type": "text", "text": text}], 1500),
                         len(targets))
+
+
+# ---- prompt to edit one shot -------------------------------------------------------------------
+
+EDIT_FIELDS = ("shot", "line", "framing", "angle", "movement")
+EDIT_SYSTEM = ("You edit one shot of a short vertical video plan for a small business, following the user's "
+               "request. 'shot' is what we film (one or two short sentences), 'line' is what is said (may be "
+               "empty), and the camera fields use only these values: framing wide|medium|close_up|"
+               "extreme_close_up|overhead|pov, angle eye_level|high|low|top_down, movement static|pan|tilt|"
+               "push_in|handheld|tracking. Change only what the request asks for and keep the rest. Respect "
+               "the client's 'cannot' list. Write in the language the shot uses. Answer with JSON only: "
+               '{"shot": "...", "line": "...", "framing": "...", "angle": "...", "movement": "..."}.')
+
+# Free demo edits: a few words in the request map to a camera change or a rewrite; same request, same result.
+DEMO_CAMERA = [
+    (r"\b(close|closer|zoom|detail)", {"framing": "close_up"}, "Close-up"),
+    (r"\b(wide|wider|whole|full)", {"framing": "wide"}, "Wide shot"),
+    (r"\b(above|overhead|top)", {"framing": "overhead", "angle": "top_down"}, "From above"),
+    (r"\b(low angle|from below)", {"angle": "low"}, "From below"),
+    (r"\b(handheld|shaky)", {"movement": "handheld"}, "Handheld"),
+    (r"\b(push|move in)", {"movement": "push_in"}, "Slow push in"),
+    (r"\b(still|steady|tripod)", {"movement": "static"}, "Steady on a tripod"),
+]
+CAMERA_PREFIX = re.compile(r"^(?:(?:Close-up|Wide shot|From above|From below|Handheld|Slow push in|Steady on a tripod)(?:, |: ))+", re.I)
+
+
+def demo_edit(shot: Shot, prompt: str) -> dict:
+    """A deterministic edit for the demo backend: camera words change the camera and lead the action
+    ("Close-up: ..."), 'faster' or 'shorter' keeps the first sentence, text requests add on-screen text,
+    and anything else is added to what we film. Same request, same result."""
+    p = prompt.strip().lower()
+    out = {k: getattr(shot, k) for k in EDIT_FIELDS}
+    found = CAMERA_PREFIX.match((shot.shot or "").strip())
+    kept = found.group(0) if found else ""  # an earlier camera label stays unless replaced
+    action = CAMERA_PREFIX.sub("", (shot.shot or "").strip()).rstrip(".")
+    labels = []
+    for pattern, patch, label in DEMO_CAMERA:
+        if re.search(pattern, p):
+            out.update(patch)
+            labels.append(label)
+    short = re.search(r"\b(fast|faster|short|shorter|quick)", p)
+    text = re.search(r"\b(text|caption|title)", p)
+    if short:
+        action = action.split(". ")[0]
+    if text:
+        action = f'{action}. On-screen text: "{action.split(". ")[0]}"'
+    if not labels and not short and not text:
+        action = f"{action}. {prompt.strip().rstrip('.')[:1].upper()}{prompt.strip().rstrip('.')[1:]}"
+    out["shot"] = f"{', '.join(labels) + ': ' if labels else kept}{action}."
+    return out
+
+
+def claude_edit(client: Optional[dict], idea: dict, shots: list[Shot], index: int, prompt: str) -> dict:
+    facts = {
+        "client": {k: client.get(k) for k in ("name", "niche", "audience", "cannot")} if client else None,
+        "planTitle": idea.get("title") or idea.get("hook"),
+        "shots": [{"index": n, "time": s.time, "shot": s.shot} for n, s in enumerate(shots)],
+        "editShot": index,
+        "current": {k: getattr(shots[index], k) for k in EDIT_FIELDS},
+        "request": prompt,
+    }
+    answer = assist.call_claude(assist.CHEAP_MODEL, EDIT_SYSTEM, [{"type": "text", "text": json.dumps(facts, ensure_ascii=False)}], 600)
+    found = re.search(r"\{.*\}", answer, re.S)
+    data = json.loads(found.group(0)) if found else {}
+    if not isinstance(data, dict) or not isinstance(data.get("shot"), str) or not data["shot"].strip():
+        raise ValueError("the answer has no shot")
+    return {k: data.get(k) for k in EDIT_FIELDS}
+
+
+def checked_edit(shot: Shot, fields: dict) -> dict:
+    """The edit applied to the shot and validated by the Shot model; bad camera values fall back to the old ones."""
+    merged = shot.model_dump()
+    for k in EDIT_FIELDS:
+        v = fields.get(k)
+        if isinstance(v, str):
+            v = v.strip()[:500]
+        merged[k] = v or (None if k == "line" else merged.get(k))
+        try:
+            Shot(**merged)
+        except Exception:
+            merged[k] = getattr(shot, k)
+    return {k: merged[k] for k in EDIT_FIELDS}
 
 
 # ---- frames ------------------------------------------------------------------------------------
@@ -289,6 +376,32 @@ def make_router(load, media_dir: Callable[[], Path], budget: Budget,
         line, options = result[shot]
         return {"source": source, "index": shot, "line": line, "options": options,
                 "purpose": shots[shot].purpose or purpose_for(shot, len(shots))}
+
+    @router.post("/api/ideas/{idea_id}/shots/{shot}/edit")
+    def edit_one(idea_id: str, shot: int, body: EditRequest):
+        """Change one shot from a typed request: returns the shot's new action, line and camera.
+        Nothing is saved; the client merges it and saves through PUT /api/ideas."""
+        idea = find(idea_id)
+        if idea is None:
+            return error(404, "That plan doesn't exist.")
+        shots = shots_of(idea)
+        if not 0 <= shot < len(shots):
+            return error(404, "That shot doesn't exist.")
+        if body.current:
+            try:
+                shots[shot] = Shot(**{**shots[shot].model_dump(), **{k: body.current.get(k) for k in EDIT_FIELDS if k in body.current}})
+            except Exception:
+                return error(400, "Invalid shot.")
+        if not use_claude():
+            return {"source": "demo", "index": shot, "fields": checked_edit(shots[shot], demo_edit(shots[shot], body.prompt))}
+        over = budget("claude", ONE_SHOT_USD)
+        if over is not None:
+            return over
+        try:
+            fields = claude_edit(client_of(idea), idea, shots, shot, body.prompt)
+        except Exception as e:
+            return error(502, "Could not change the shot. Try again.", str(e))
+        return {"source": "claude", "index": shot, "fields": checked_edit(shots[shot], fields)}
 
     @router.post("/api/ideas/{idea_id}/shots/{shot}/frame")
     def frame(idea_id: str, shot: int, body: Optional[FrameRequest] = None):

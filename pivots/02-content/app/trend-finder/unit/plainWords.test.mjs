@@ -6,6 +6,8 @@ import { areas } from '../src/lib/i18n.ts'
 const JARGON = /\b(hooks?|CTA|EDL|LUFS|payoff|b-?roll)\b/i
 // Strings that only carry the {hook} data value (a video's first line) are not labels.
 const VARIABLE_ONLY = /^[^A-Za-z]*\{hook\}/
+// 1 Dec 2026: Veralyn chose "Hook" over "Opening" on the Research tab (agency staff use the word). Only these keys.
+const ALLOWED = new Set(['research.search.placeholder', 'research.col.hook', 'research.edit.addHook', 'research.link.hook', 'research.edit.hook', 'plan.hooks.ideasTitle', 'plan.hooks.add', 'plan.hooks.addPlaceholder'])
 
 test('no user-visible English label uses Hook, CTA, EDL, LUFS, payoff or B-roll', () => {
   const bad = []
@@ -13,7 +15,7 @@ test('no user-visible English label uses Hook, CTA, EDL, LUFS, payoff or B-roll'
     for (const [key, value] of Object.entries(dict.en)) {
       if (typeof value !== 'string') continue
       const text = value.replace(/\{hook\}/g, '')
-      if (JARGON.test(text) && !VARIABLE_ONLY.test(value)) bad.push(`${area}:${key} = ${value}`)
+      if (JARGON.test(text) && !VARIABLE_ONLY.test(value) && !ALLOWED.has(key)) bad.push(`${area}:${key} = ${value}`)
     }
   }
   assert.deepEqual(bad, [])

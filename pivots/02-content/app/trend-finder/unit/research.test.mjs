@@ -330,10 +330,10 @@ test('sampleResearchSlots: numbers are 1..n per client, with due dates', () => {
   }
 })
 
-test('sampleResearchSlots: Evergreen has 12 slots, two full example videos, every sample plan sorted', () => {
+test('sampleResearchSlots: Evergreen has 3 slots, two full example videos, every sample plan sorted', () => {
   const slots = sampleResearchSlots.filter((s) => s.clientId === 'evergreen')
   const rows = sampleResearch.filter((e) => e.clientId === 'evergreen')
-  assert.equal(slots.length, 12)
+  assert.equal(slots.length, 3)
   const byNumber = (n) => slots.find((s) => s.number === n)
   assert.equal(byNumber(1).topic, 'Best tofu recipe')
   assert.equal(byNumber(2).topic, 'Easy tofu dessert')

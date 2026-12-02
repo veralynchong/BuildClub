@@ -666,7 +666,7 @@ function Board({ context, registerGuide, onGuideState, registerLeaveGuard, onSho
   }
   const back = async () => { if (await prepareLeave()) onBack(); else setNote(ff('saveFirst')) }
   return <section className="fc-screen" data-theme={theme}>
-    {editing && !recoveryOpen && !reloadAsk ? <div className="fc-editor"><EditorPanel guideExport={registerGuide ? guideExport : undefined} onGuideState={registerGuide ? setGuideEditor : undefined} ideaId={resource} clientId={clientId} shots={shots} edit={edit} sources={sources} timeline={timeline} doc={doc} gens={gens} takes={takes} readOnly={readOnly || stale || replacing || navigating} onBack={() => changeEditing(false)} onJumpToNode={(id) => { setSelected([id]); changeEditing(false) }} /></div> : null}
+    {editing && !recoveryOpen && !reloadAsk ? <div className="fc-editor"><EditorPanel guideExport={registerGuide ? guideExport : undefined} onGuideState={registerGuide ? setGuideEditor : undefined} ideaId={resource} clientId={clientId} shots={shots} edit={edit} sources={sources} timeline={timeline} doc={doc} gens={gens} takes={takes} readOnly={readOnly || stale || replacing || navigating} onBack={() => (openEditor ? void back() : changeEditing(false))} onJumpToNode={(id) => { setSelected([id]); changeEditing(false) }} /></div> : null}
     <div className="fc-board" hidden={editing && !recoveryOpen && !reloadAsk}>
       <header className="fc-top"><button className="fc-back" aria-label={ff('back')} onClick={() => void back()}>‹</button><div className="fc-crumb"><span className="fc-project-dot" />{clientName}<span>›</span><strong>{title}</strong></div><div className="fc-top-actions">
         <button aria-label={ff('reload')} onClick={() => void safeReload()}>↻</button>

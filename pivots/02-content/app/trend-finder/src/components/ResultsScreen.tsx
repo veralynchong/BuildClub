@@ -6,23 +6,21 @@ import type { Format, IdeaStatus, Platform, Video } from '../types'
 import type { Query, Sort } from '../state'
 import type { FormatTrend } from '../lib/metrics'
 import type { Interpretation } from '../lib/parseQuery'
-import { compact, groupFailures, hasScore, headline, outlierScore, platformName, tierOf } from '../lib/metrics'
+import { compact, groupFailures, hasScore, headline, outlierScore, platformName } from '../lib/metrics'
 import { beatUsual, platformsText } from './find/words'
 import { t, tp } from '../lib/i18n'
 import { VideoTile } from './VideoTile'
 import { BestVideo } from './BestVideo'
-import { EvidenceChip } from './EvidenceChip'
-import { cachedLabel, type Cohort } from '../lib/evidence'
-import { PlatformLogo } from './PlatformToggles'
+import { type Cohort } from '../lib/evidence'
+import { videoDisplayTitle } from '../lib/videoTitle'
 import { ErrorText } from './ErrorText'
 import { SearchBox } from './SearchBox'
 import type { PulseInfo } from './ClientChips'
 import type { ChipGroup } from '../lib/clientChips'
 import { useManagerName } from '../lib/appContext'
-import { DEFAULT_FILTERS, SHOW_ALL_FILTERS, applyFilters, followersPending, type PostKind, type ResultFilters } from '../lib/resultFilters'
+import { SHOW_ALL_FILTERS, applyFilters, followersPending, type ResultFilters } from '../lib/resultFilters'
 import type { SavedRow, TypeAheadItem } from '../lib/findDesk'
 import { DeskBlock } from './find/DeskBlock'
-import { dayWord } from './find/words'
 
 export type Chip =
   | { kind: 'keyword'; value: string }
@@ -94,12 +92,15 @@ interface Props {
   suggestFor: (text: string, past: string[]) => TypeAheadItem[]
 }
 
+const ALL_VIDEOS_STEP = 8
+const SORT_OPTIONS: Sort[] = ['outlier', 'views', 'ratio', 'fastest', 'newest']
+
 export function ResultsScreen(p: Props) {
   const { onVisibleResults } = p
   const manager = useManagerName()
-  // Every result shows first; the agency's 1M+/50K rule is a link to turn on (11/16 test, P5).
-  const [filters, setFilters] = useState<ResultFilters>(p.initialFilters ?? SHOW_ALL_FILTERS)
-  const ruleOn = filters.viewsMin === DEFAULT_FILTERS.viewsMin && filters.followersMax === DEFAULT_FILTERS.followersMax
+  // Every result shows (11/16 test, P5). Since 1 Dec 2026 the results line has no filter links and there is no
+  // videos/slideshows filter, so the filters are fixed for the screen's life.
+  const [filters] = useState<ResultFilters>({ ...(p.initialFilters ?? SHOW_ALL_FILTERS), kind: 'any' })
   const byFormat = p.formatFilter ? p.results.filter((v) => v.formatId === p.formatFilter) : p.results
   // New since the last run first (keeping the chosen order within each part).
   const isNew = (v: Video) => p.newIds.has(v.id)
@@ -113,6 +114,8 @@ export function ResultsScreen(p: Props) {
   useEffect(() => onVisibleResults?.(shown.map((video) => video.id)), [onVisibleResults, shown])
   const newCount = p.results.filter(isNew).length
   const activeTrend = p.trends.find((tr) => tr.format.id === p.formatFilter)
+  // All videos shows 8 at a time; each "View more videos" click shows 8 more (1 Dec 2026).
+  const [allCount, setAllCount] = useState(ALL_VIDEOS_STEP)
   const [draft, setDraft] = useState(p.interp.text)
   const [helpOpen, setHelpOpen] = useState(false)
   // Only show "Saved. You'll find it in Research." right after the Save button is pressed here, not for ideas saved earlier.
@@ -139,10 +142,7 @@ export function ResultsScreen(p: Props) {
   const platformCounts = (['tiktok', 'instagram', 'youtube', 'reddit', 'x'] as Platform[])
     .map((pl) => {
       const vs = shown.filter((v) => v.platform === pl)
-      // Each platform has its own search, so its cache state comes from its own videos.
-      const cached = p.live ? vs.filter((v) => v.fromCache) : []
-      const fetchedAt = cached.length ? Math.max(...cached.map((v) => v.fetchedAt ?? 0)) : 0
-      return { pl, n: vs.length, cache: cached.length ? cachedLabel(fetchedAt, Date.now()) : null }
+      return { pl, n: vs.length }
     })
     .filter((x) => x.n > 0)
   const platformNames = platformsText(platformCounts.map((x) => x.pl))
@@ -163,15 +163,13 @@ export function ResultsScreen(p: Props) {
         <option value={90}>{t('find.res.last90')}</option>
         <option value={3650}>{t('find.res.anyTime')}</option>
       </select>
-      <select
-        id="toolbar-kind"
-        aria-label={t('find.res.kind')}
-        value={filters.kind}
-        onChange={(e) => setFilters({ ...filters, kind: e.target.value as PostKind })}
-      >
-        <option value="any">{t('find.res.kindAny')}</option>
-        <option value="video">{t('find.res.kindVideo')}</option>
-        <option value="slideshow">{t('find.res.kindSlideshow')}</option>
+      {/* Order of All videos (1 Dec 2026). Changes the order only; nothing is hidden. */}
+      <select id="toolbar-sort" aria-label={t('find.res.sortBy')} value={p.sort} onChange={(e) => p.setSort(e.target.value as Sort)}>
+        {SORT_OPTIONS.map((s) => (
+          <option key={s} value={s}>
+            {t(`find.res.sort.${s}`)}
+          </option>
+        ))}
       </select>
     </>
   )
@@ -241,46 +239,13 @@ export function ResultsScreen(p: Props) {
             <strong>{byFormat.length}</strong>
             {tp('find.res.foundPost', byFormat.length, { platforms: platformNames })}
             {queryLabel && <>{t('find.res.forQuery', { q: queryLabel })}</>}
-            {t('find.res.endStop')}
-            {shown.length < byFormat.length && (
-              <span className="fd-showing">
-                {/* The filter panel is gone, so say what the agency's rule hides. */}
-                {t(ruleOn ? 'find.desk.showingDefault' : 'find.desk.showing', { shown: shown.length, total: byFormat.length })}
-              </span>
-            )}
-            {ruleOn ? (
-              <button type="button" className="link-btn fd-showall" onClick={() => setFilters({ ...SHOW_ALL_FILTERS, kind: filters.kind })}>
-                {t('find.desk.showAll', { total: byFormat.length })}
-              </button>
-            ) : (
-              <button type="button" className="link-btn fd-showall" onClick={() => setFilters({ ...DEFAULT_FILTERS, kind: filters.kind })}>
-                {t('find.desk.onlyRule')}
-              </button>
-            )}
-            {newCount > 0 && p.newSince !== undefined && (
-              <span className="fd-newtag">{t('find.desk.recent.newSince', { n: newCount, day: dayWord(p.newSince) })}</span>
-            )}
-            {platformCounts.length > 1 &&
-              platformCounts.map(({ pl, n }) => (
-                <span key={pl} className="summary-platform" title={platformName[pl]}>
-                  <PlatformLogo platform={pl} size={16} />
-                  {n}
-                </span>
-              ))}
-            {platformCounts.map(({ pl, cache }) =>
-              cache ? (
-                <span key={`cache-${pl}`} className="summary-cached">
-                  {platformName[pl]} · {cache}
-                </span>
-              ) : null,
-            )}
           </p>
           <TopicResults text={queryLabel ?? ''} />
 
           {best && (
             <DeskBlock tab={t('find.desk.best.tab')} id="fd-best" className="fd-best" hideTab>
             <div className="best-head">
-              <h1 className="best-title">{t('find.res.bestTitle', { client: p.clientName })}</h1>
+              <h1 className="best-title">{t('find.res.bestTitle')}</h1>
             </div>
             <div className="best">
               {/* The same Save pill as the video tiles below: "+ Save", then "✓ Video 2", planned or not. */}
@@ -302,11 +267,18 @@ export function ResultsScreen(p: Props) {
                 </button>
               </div>
               <div className="best-body">
-                <strong className="best-hook">"{best.hook}"</strong>
-                <span className="best-handle">{best.handle}</span>
-                <EvidenceChip video={best} cohort={p.cohorts.get(best.id)} />
+                <strong className="best-hook">{videoDisplayTitle(best)}</strong>
                 {/* Usual → this video, so the jump reads without decoding the × score. Keyed so it animates once per pick. */}
                 {hasScore(best) && <BestCompare key={best.id} video={best} />}
+                {/* Same as the All videos cards (1 Dec 2026): a grey rule, then the account left and the Watch link right. */}
+                <div className="tile-foot best-foot">
+                  <span className="tile-meta best-handle">{best.handle}</span>
+                  {best.url && (
+                    <a className="tile-link link-btn" href={best.url} target="_blank" rel="noreferrer">
+                      {t('find.watchOn', { platform: platformName[best.platform] })} ↗
+                    </a>
+                  )}
+                </div>
                 <div className="best-actions">
                   {bestStatus && !p.guidedSave ? (
                     <button className="btn btn-primary" onClick={() => p.onPlan(best.id)}>
@@ -328,7 +300,7 @@ export function ResultsScreen(p: Props) {
             </DeskBlock>
           )}
 
-          <DeskBlock tab={newCount > 0 ? t('find.desk.all.tabNew') : t('find.desk.all.tab')} id="fd-all" className="fd-all">
+          <DeskBlock tab={newCount > 0 ? t('find.desk.all.tabNew') : t('find.desk.all.tab')} id="fd-all" className="fd-all" hideTab>
             <div className="grid-head">
               <div className="grid-title">
                 <h3 className="fd-grid-title">
@@ -342,7 +314,7 @@ export function ResultsScreen(p: Props) {
               </div>
             </div>
             <div className="grid">
-              {shown.map((v) => (
+              {shown.slice(0, allCount).map((v) => (
                 <VideoTile
                   key={v.id}
                   video={v}
@@ -355,6 +327,24 @@ export function ResultsScreen(p: Props) {
                 />
               ))}
             </div>
+            {shown.length > allCount ? (
+              <button type="button" className="btn btn-ghost fd-viewmore" onClick={() => setAllCount((n) => n + ALL_VIDEOS_STEP)}>
+                {t('find.res.viewMore')}
+              </button>
+            ) : shown.length > ALL_VIDEOS_STEP ? (
+              <button
+                type="button"
+                className="btn btn-ghost fd-viewmore"
+                onClick={() => {
+                  setAllCount(ALL_VIDEOS_STEP)
+                  // Back to the top of All videos, so the page does not leave the reader far below the shorter list.
+                  const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+                  document.querySelector('.fd-all')?.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' })
+                }}
+              >
+                {t('find.res.collapse')}
+              </button>
+            ) : null}
           </DeskBlock>
         </>
       )}
@@ -416,11 +406,8 @@ function ShortcutsHint({ open, setOpen }: { open: boolean; setOpen: (open: boole
 function BestCompare({ video }: { video: Video }) {
   const h = headline(video)
   const usual = h?.base ?? 0
-  const tier = tierOf(outlierScore(video))
   const followers = h?.kind === 'followers'
   const shownViews = useCountUp(video.views)
-  // How big the usual is next to this video, as a share of the bar (kept visible even when tiny).
-  const usualShare = Math.min(Math.max(usual / Math.max(video.views, 1), 0.02), 1)
   return (
     <div className="best-compare" aria-label={beatUsual(video)}>
       <span className="cmp-num cmp-from">{compact(usual)}</span>
@@ -429,10 +416,6 @@ function BestCompare({ video }: { video: Video }) {
       <span className="cmp-cap">{followers ? t('find.res.cmpFollowers') : t('find.res.cmpUsual')}</span>
       <span />
       <span className="cmp-cap">{t('find.res.cmpThis')}</span>
-      <span className="cmp-bar" aria-hidden="true" style={{ '--usual': usualShare } as React.CSSProperties}>
-        <span className={`cmp-bar-this score-${tier}`} />
-        <span className="cmp-bar-usual" />
-      </span>
     </div>
   )
 }

@@ -23,16 +23,14 @@ import type { Decision } from "../lib/memory";
 import { useApp, useManagerName } from "../lib/appContext";
 import { t } from "../lib/i18n";
 import { createShareLink, revokeClientLinks } from "../lib/share";
-import { needsConfirm, patchFor, stepOf, targetsOf } from "../lib/steps.ts";
+import { patchFor, stepOf } from "../lib/steps.ts";
 import { progressLabel } from "../lib/research.ts";
 import { useProduction } from "../lib/production.ts";
-import { ProgressRing } from "./ProgressRing";
 import { PlanCard, PlanCardBody } from "./plans/PlanCard";
 import { PlanColumn } from "./plans/PlanColumn";
 import {
   COLUMNS,
   columnKeys,
-  columnOf,
   columnTitle,
   planName,
   shotsOf,
@@ -68,6 +66,10 @@ interface Props {
   inResearch?: Set<string>;
   // Video id → which of the client's videos (1 to 12) it is filed under in Research.
   videoNoById?: Map<string, number>;
+  // The Research video's title, shown as the plan card's title when the plan is filed under one.
+  videoTitleById?: Map<string, string>;
+  // The client's videos as Research lists them; one with no plan yet gets a "No plan yet" card in Still planning.
+  researchVideos?: { number: number; title: string }[];
   onOpenResearch?: () => void;
   // Stage to scroll to when opened from a Home pipeline chip; cleared once done.
   focus?: IdeaStatus | null;
@@ -95,7 +97,6 @@ export function ShortlistBoard(p: Props) {
   const canDecide = useApp().role === "manager";
   const manager = useManagerName();
   // The approved plan (and where it is going) waiting for "Continue?" before its approval is taken back.
-  const [confirm, setConfirm] = useState<{ id: string; to: Column } | null>(null);
   // The plan whose bin was clicked: a pop-up asks before it is deleted.
   const [toDelete, setToDelete] = useState<string | null>(null);
   // The review-link pop-up, opened from "Get review link" on a waiting card.
@@ -105,7 +106,26 @@ export function ShortlistBoard(p: Props) {
   const [linkError, setLinkError] = useState("");
   const [copied, setCopied] = useState(false);
 
-  const mine = p.ideas.filter((i) => i.clientId === p.client.id);
+  // One card per Research video (1 Dec 2026): when a video has more than one plan, only the one furthest along
+  // shows (approved, then waiting, then still planning). The others stay saved, just not on the board.
+  const RANK: Record<string, number> = { approved: 3, waiting: 2, saved: 1 };
+  const all = p.ideas.filter((i) => i.clientId === p.client.id);
+  const lead = new Map<number, SavedIdea>();
+  for (const i of all) {
+    const n = p.videoNoById?.get(i.videoId);
+    if (n === undefined) continue;
+    const held = lead.get(n);
+    if (!held || (RANK[i.status] ?? 0) > (RANK[held.status] ?? 0)) lead.set(n, i);
+  }
+  const mine = all.filter((i) => {
+    const n = p.videoNoById?.get(i.videoId);
+    return n === undefined || lead.get(n)?.id === i.id;
+  });
+  // "No plan yet" cards for Research videos without a plan: hidden for now (1 Dec 2026). Set to true to bring them back.
+  const SHOW_NO_PLAN = false;
+  const noPlan = SHOW_NO_PLAN
+    ? (p.researchVideos ?? []).filter((r) => !lead.has(r.number)).sort((a, b) => a.number - b.number)
+    : [];
   const signalsById = useProduction(p.client.id);
   const formatOf = (i: SavedIdea) =>
     p.formatById.get(p.videoById.get(i.videoId)?.formatId ?? "");
@@ -118,26 +138,19 @@ export function ShortlistBoard(p: Props) {
     const shots = shotsOf(i, formatOf(i));
     const sig = signalsById[i.id] ?? {};
     const step = stepOf(i, shots, sig);
-    const column = columnOf(step, i.status === "waiting");
-    const targets = targetsOf(i, shots, sig, canDecide)
-      .map((st) => COLUMNS.find((c) => stepOfColumn(c) === st))
-      .filter((c): c is Column => !!c);
-    // Cards move freely: a plan with no shots can still be sent (it reads "No shots yet"), and any plan that is
-    // sent or approved can go back to Still planning, unless it has already been posted.
-    if (column === "planning" && i.status !== "approved" && !targets.includes("waiting")) targets.push("waiting");
-    // The manager can approve a plan straight from Still planning.
-    if (column === "planning" && canDecide && i.status !== "approved" && !targets.includes("approved")) targets.push("approved");
-    // A plan with a finished cut would read as Editing after the approval, so the step check above drops it: the
-    // approver can still drag a waiting plan to Approved.
-    if (column === "waiting" && canDecide && i.status === "waiting" && !targets.includes("approved")) targets.push("approved");
-    if (column !== "planning" && !sig.published && step !== "posted") targets.push("planning");
+    // The column follows the plan's approval status, so a move always lands where it was dropped, even for a plan
+    // with a finished or posted video (1 Dec 2026: cards are always draggable, from any column to any other).
+    const column: Column = i.status === "waiting" ? "waiting" : i.status === "approved" ? "approved" : "planning";
+    // Any other column, for every role (1 Dec 2026). Taking an approval back still asks first (move()).
+    const targets = COLUMNS.filter((c) => c !== column);
     return { step, column, targets };
   };
   const infos = new Map(mine.map((i) => [i.id, infoOf(i)]));
   const byDue = (a: SavedIdea, b: SavedIdea) => a.dueDate.localeCompare(b.dueDate);
   const inColumn = (c: Column) => mine.filter((i) => infos.get(i.id)?.column === c);
   const lists: Record<Column, SavedIdea[]> = {
-    planning: inColumn("planning").sort(byDue),
+    // In Research's order (Video 1, 2, …); plans not filed under a Research video follow, by due date.
+    planning: inColumn("planning").sort((a, b) => (p.videoNoById?.get(a.videoId) ?? 1e9) - (p.videoNoById?.get(b.videoId) ?? 1e9) || byDue(a, b)),
     waiting: inColumn("waiting").sort((a, b) => (a.sentAt ?? 0) - (b.sentAt ?? 0) || byDue(a, b)),
     // Every approved plan, whatever its production stage.
     approved: inColumn("approved").sort(byDue),
@@ -230,19 +243,9 @@ export function ShortlistBoard(p: Props) {
 
   // Every move (mouse, touch, keyboard drag or the Move to menu) comes through here. A move only does what the
   // plan can really do (send, approve, stage); the card then lands in the step its data says.
+  // Moves apply at once, with no confirm step, from any column to any other (1 Dec 2026).
   const move = (idea: SavedIdea, to: Column) => {
-    const step = stepOfColumn(to);
-    if (!infos.get(idea.id)?.targets.includes(to)) {
-      // Say why a drop did nothing, instead of leaving the card where it was without a word.
-      if (to === "approved" && !canDecide) setSaid(t("plan.board.said.onlyApprover"));
-      return;
-    }
-    // Taking an approval back asks first; nothing changes until "Continue".
-    if (to === "planning" ? idea.status === "approved" : !!step && needsConfirm(idea, step)) {
-      setConfirm({ id: idea.id, to });
-      setSaid(t(to === "planning" ? "plan.board.said.confirmPlanning" : "plan.board.said.confirm", { name: nameOf(idea) }));
-      return;
-    }
+    if (!infos.get(idea.id)?.targets.includes(to)) return; // only its own column
     apply(idea, to);
   };
   const apply = (idea: SavedIdea, to: Column) => {
@@ -254,9 +257,8 @@ export function ShortlistBoard(p: Props) {
     }
     const step = stepOfColumn(to);
     if (step === "filming" && idea.status !== "approved") {
-      // Approve (manager only; targets already checked). From Still planning too, so it skips patchFor, which
+      // Approve (any role can drag to Approved). From Still planning too, so it skips patchFor, which
       // only approves waiting plans. Keep the shots it shows now, so a plan approved with none reads "No shots yet".
-      if (!canDecide) return;
       if (!idea.shots) update(new Set([idea.id]), () => ({ shots: shotsOf(idea, formatOf(idea)) }));
       p.onDecide(idea.id, { kind: "approved" });
     } else {
@@ -286,12 +288,6 @@ export function ShortlistBoard(p: Props) {
     }));
     focusAfter.current = idea.id;
   };
-  // "Take back" on a waiting card.
-  const withdraw = (idea: SavedIdea) => {
-    backToPlanning(idea);
-    setSaid(t("plan.board.said.tookBack", { name: nameOf(idea) }));
-  };
-
   const ideaOf = (id: string | number) => mine.find((i) => i.id === id);
   const announcements: Announcements = {
     onDragStart: ({ active }) => t("plan.board.ann.pickedUp", { name: nameOf(ideaOf(active.id)) }),
@@ -329,6 +325,7 @@ export function ShortlistBoard(p: Props) {
           video={v}
           format={p.formatById.get(v.formatId)}
           videoNo={p.videoNoById?.get(idea.videoId)}
+          title={p.videoTitleById?.get(idea.videoId)}
           column={info.column}
           targets={info.targets}
           onOpenPlan={() => p.onOpenPlan(idea.id)}
@@ -336,25 +333,23 @@ export function ShortlistBoard(p: Props) {
           cutSentBack={signalsById[idea.id]?.cutSentBack}
           actions={
             <>
-              {idea.status === "approved" && (
-                <button className="btn btn-primary btn-sm" onClick={() => p.onMakeVideo(idea.id)}>
-                  {t("canvas.makeVideo")}
-                </button>
-              )}
-              {idea.status === "waiting" && (
-                <button className="link-btn" onClick={() => withdraw(idea)}>
-                  {t("plan.board.takeBack")}
-                </button>
-              )}
+              {/* "Make the video" (approved) and "Take back" (waiting) were removed from the cards (1 Dec 2026);
+                  a plan can still be dragged back to Still planning. */}
               {idea.status === "waiting" && (
                 <button
-                  className="btn btn-primary btn-sm board-card-link"
+                  type="button"
+                  className="board-card-link"
                   onClick={() => {
                     setCopied(false);
                     setLinkOpen(true);
                     if (!shownLink) makeLink();
                   }}
                 >
+                  {/* A link icon and grey text, no button fill (1 Dec 2026). */}
+                  <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5" />
+                    <path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5" />
+                  </svg>
                   {t("plan.board.getLink")}
                 </button>
               )}
@@ -383,8 +378,6 @@ export function ShortlistBoard(p: Props) {
         </div>
       ) : undefined,
   };
-  const confirmIdea = mine.find((i) => i.id === confirm?.id && i.status === "approved");
-  const confirmTo = confirm?.to ?? "waiting";
   const dragVideo = dragging && p.videoById.get(dragging.videoId);
   const motion = !reducedMotion();
 
@@ -393,15 +386,24 @@ export function ShortlistBoard(p: Props) {
       <header className="client-head">
         <div>
           <h1>{t("plan.board.title")}</h1>
-          <p className="muted">{t("plan.board.intro")}</p>
-        </div>
-        <div className="target">
-          <ProgressRing value={progress} size={56} stroke={6} />
-          <div className="target-text">
-            <span className="target-num">
-              {approvedCount} <span className="muted">{progressLabel(approvedCount, p.client.monthlyTarget)}</span>
+          <p className="muted plans-intro">{t("plan.board.intro")}</p>
+          {/* This month's approvals as a progress bar under the intro (was a ring on the right, 1 Dec 2026). */}
+          <div className="plans-progress">
+            <span className="plans-progress-text">
+              <span className="plans-progress-num">{approvedCount}</span>{" "}
+              <span className="muted">{progressLabel(approvedCount, p.client.monthlyTarget)}</span>{" "}
+              <span className="muted">{t("plan.board.approvedThisMonth")}</span>
             </span>
-            <span className="small muted">{t("plan.board.approvedThisMonth")}</span>
+            <div
+              className="plans-progress-track"
+              role="progressbar"
+              aria-label={t("plan.board.approvedThisMonth")}
+              aria-valuemin={0}
+              aria-valuemax={p.client.monthlyTarget}
+              aria-valuenow={Math.min(approvedCount, p.client.monthlyTarget)}
+            >
+              <span className="plans-progress-fill" style={{ width: `${progress}%` }} />
+            </div>
           </div>
         </div>
       </header>
@@ -423,12 +425,33 @@ export function ShortlistBoard(p: Props) {
               <PlanColumn
                 key={c}
                 column={c}
-                count={lists[c].length}
+                count={lists[c].length + (c === "planning" ? noPlan.length : 0)}
                 canDrop={dragTargets ? dragTargets.includes(c) : null}
                 empty={empty[c]}
                 extra={extra[c]}
               >
-                {lists[c].length ? <ul className="board-list">{lists[c].map((i) => card(i))}</ul> : undefined}
+                {lists[c].length || (c === "planning" && noPlan.length) ? (
+                  <ul className="board-list">
+                    {lists[c].map((i) => card(i))}
+                    {c === "planning" && noPlan.map((r) => (
+                      <li key={`research-${r.number}`}>
+                        <div className="board-card plans-card plans-card-empty">
+                          <span className="plans-card-empty-frame" aria-hidden="true" />
+                          <div className="board-card-body">
+                            <span className="plans-card-videono">{t("plan.card.videoNo", { n: r.number })}</span>
+                            <strong className="plans-card-hook">{r.title}</strong>
+                            <span className="plans-card-handle">{t("plan.card.noPlan")}</span>
+                          </div>
+                          {p.onOpenResearch && (
+                            <div className="board-card-actions">
+                              <button type="button" className="btn btn-primary btn-sm" onClick={p.onOpenResearch}>{t("plan.card.addInResearch")}</button>
+                            </div>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : undefined}
               </PlanColumn>
             ))}
           </div>
@@ -453,26 +476,6 @@ export function ShortlistBoard(p: Props) {
               }}
             />
           )}
-          {confirmIdea && (
-            <div className="plan-bar pb-confirm" role="alertdialog" aria-label={t("plan.board.confirmAria")}>
-              <span className="pb-confirm-text">
-                {t(confirmTo === "planning" ? "plan.board.confirmTextPlanning" : "plan.board.confirmText", { name: nameOf(confirmIdea) })}
-              </span>
-              <button className="btn btn-ghost" onClick={() => setConfirm(null)}>
-                {t("plan.common.cancel")}
-              </button>
-              <button
-                className="btn btn-primary"
-                autoFocus
-                onClick={() => {
-                  setConfirm(null);
-                  apply(confirmIdea, confirmTo);
-                }}
-              >
-                {t("plan.common.continue")}
-              </button>
-            </div>
-          )}
           <p className="sr-only" role="status" aria-live="polite">
             {said}
           </p>
@@ -491,6 +494,7 @@ export function ShortlistBoard(p: Props) {
                     video={dragVideo}
                     format={formatOf(dragging)}
                     videoNo={p.videoNoById?.get(dragging.videoId)}
+                    title={p.videoTitleById?.get(dragging.videoId)}
                     cutSentBack={signalsById[dragging.id]?.cutSentBack}
                   />
                 </div>

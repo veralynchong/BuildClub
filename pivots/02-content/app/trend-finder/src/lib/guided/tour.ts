@@ -4,7 +4,7 @@ import type { GuidedRoute, GuidedState, GuidedStep } from './contracts'
 
 export const GUIDED_STEPS: readonly { id: GuidedStep; en: { title: string; description: string }; 'zh-Hant': { title: string; description: string } }[] = [
   { id: 'search', en: { title: 'Find your next idea', description: 'Search for Tofu Recipe using the search box below.' }, 'zh-Hant': { title: '搜尋下一個靈感', description: '在原搜尋框輸入 Tofu Recipe，開始找參考影片。' } },
-  { id: 'results', en: { title: 'Choose this reference', description: 'Click Save on the thumbnail or Next, choose a project, then continue straight to Research.' }, 'zh-Hant': { title: '選用這支參考', description: '按縮圖右上角 Save 或 Next，選擇存入的 Project，完成後直接進入 Research。' } },
+  { id: 'results', en: { title: 'Choose this reference', description: 'Best to copy is already saved in Video 1. Click Next to open it in Research.' }, 'zh-Hant': { title: '選用這支參考', description: '「最值得跟進」的影片已存入 Video 1，按 Next 在 Research 查看。' } },
   { id: 'research', en: { title: 'Save your reference', description: 'Projects start collapsed. Click a project to open its saved references, then Next to continue.' }, 'zh-Hant': { title: '儲存參考', description: 'Project 預設收起；點開 Project 查看已存參考，再按 Next 繼續。' } },
   { id: 'script', en: { title: 'Shape your story', description: 'Review the script and shots in the plan.' }, 'zh-Hant': { title: '改編故事', description: '在原計畫中查看腳本與分鏡。' } },
   { id: 'route', en: { title: 'Plan a shoot', description: 'Click Plan a shoot to open the Canvas, demonstrate one shot and continue to the full six-shot Editor.' }, 'zh-Hant': { title: '規劃拍攝', description: '按「規劃拍攝」直接開啟 Canvas，一步步示範一鏡，再進入完整六鏡 Editor。' } },
@@ -79,6 +79,8 @@ export function requestedGuidedState(state: GuidedState, direction: 'next' | 'pr
   return { ...state, stepId, ...(stepId === 'canvas' ? { canvasStep: state.stepId === 'edit' && direction === 'previous' ? 'versions' : 'shots' } : {}) }
 }
 
-export function referenceSavedInitially(state: GuidedState | null, stored: string | null): boolean {
-  return stored !== null ? stored === 'true' : !!state && !['search', 'results'].includes(state.stepId)
+// Since 1 Dec 2026 the tofu reference starts saved in Video 1, so it counts as saved from the first step.
+// The arguments stay for callers; an explicit stored 'false' (never written today) still wins.
+export function referenceSavedInitially(_state: GuidedState | null, stored: string | null): boolean {
+  return stored !== 'false'
 }

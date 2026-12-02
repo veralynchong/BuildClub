@@ -2,11 +2,13 @@ import { preparedResearchProjects } from './researchProjects.ts'
 import { SIX_SHOTS, sixShotFixtures } from './sixShot.ts'
 import { GUIDED_IDS as ids, GUIDED_CANVAS_IDS as c } from './contracts.ts'
 import type { ResearchEntry, ResearchSlot } from '../research.ts'
+import { entryFromVideo } from '../research.ts'
 import type { PreparedData } from './contracts.ts'
 import { preparedAssets, preparedAt, preparedCacheFetchedAt, preparedFixtures, preparedModels, preparedSearchResult, preparedSearchResults, preparedTikTokSearchResult, preparedTutorialPrompt, preparedSupplementFormats } from './fixtures.ts'
 import { tofuCase } from '../demo/tofuCase.ts'
 import { hasScore, outlierScore } from '../metrics.ts'
 import { genRequest } from '../canvas/graph.ts'
+import { demoShotEdit } from '../shotPrompt.ts'
 import type { CanvasDoc, Generation } from '../canvas/types.ts'
 import type { EditProject } from '../editor/types.ts'
 
@@ -95,8 +97,8 @@ export function createPreparedDataWithClock(local: Storage, _session: Storage, n
       'remake.role.v2': 'manager', 'trend-finder.workspace.v2': ids.clientId,
       'remake.last-client.v1': ids.clientId, 'trend-finder.ideas.v6': state.ideas,
       'trend-finder.live-store.v1': seed.library, 'trend-finder.pulse.v1': {}, 'trend-finder.searches.v1': [],
-      // Presenter saves the tofu reference herself (Save -> Research), so nothing starts pre-saved.
-      'trend-finder.research.v4': [] as ResearchEntry[],
+      // Since 1 Dec 2026 the tofu reference starts saved in Video 1 (the tour no longer has a Save moment).
+      'trend-finder.research.v4': [{ ...entryFromVideo(ids.clientId, seed.library.videos.find((v) => v.id === ids.videoId)!, 'search', preparedAt), id: ids.researchId, slotId: ids.slotId }] as ResearchEntry[],
       'trend-finder.research-slots.v2': [{ id: ids.slotId, clientId: ids.clientId, number: 1, topic: 'Prepared tofu okonomiyaki', createdAt: preparedAt }] as ResearchSlot[],
     },
     session: { 'remake.view.v1': 'search' },
@@ -199,6 +201,16 @@ export function createPreparedDataWithClock(local: Storage, _session: Storage, n
         if (body.version !== canvas.version) return json({ error: 'The canvas changed somewhere else. Reload it.', version: canvas.version, doc: canvas.doc }, 409)
         canvas.doc = copy(body.doc); for (const n of canvas.doc.nodes) if ((n.id === c.nodes.image || n.id === c.nodes.video) && n.data.prompt === preparedTutorialPrompt) delete n.data.prompt; canvas.doc.edges = canvas.doc.edges.map((edge) => copy(allowedEdge(edge,id,seed)!)); canvas.version++; persist(); return json({ version: canvas.version })
       }
+    }
+    // Prompt to edit one storyboard shot: the free demo rewrite, no provider. Nothing is saved here.
+    const shotEdit = /^shots\/(\d{1,3})\/edit$/.exec(action)
+    if (shotEdit && method === 'POST') {
+      const shots = state.ideas.find((i) => i.id === id)?.shots ?? []
+      const index = Number(shotEdit[1])
+      if (!object(body) || !exact(body, ['prompt', 'current']) || typeof body.prompt !== 'string' || !body.prompt.trim() || body.prompt.length > 500) return error('Type what to change in this shot.')
+      if (!shots[index]) return error('That shot doesn\'t exist.', 404)
+      const current = object(body.current) && typeof body.current.shot === 'string' ? { ...shots[index], shot: body.current.shot } : shots[index]
+      return json({ source: 'demo', index, fields: demoShotEdit(current, body.prompt) })
     }
     if (action === 'gen' && method === 'GET') return json(canvas.generations)
     if (action.startsWith('gen/') && method === 'GET') {
