@@ -639,3 +639,135 @@
 .cv-ed-pro .cv-ed-panel .cv-ed-shot-head { padding: 0; }
 .cv-ed-pro .cv-ed-panel .cv-ed-shot-empty { padding: 2px 0 0; }
 .cv-ed-pro .cv-ed-panel .cv-ed-uploads { padding: 4px 0 0; }
+
+/* ---- 2 Dec 2026: the AI editor is the core (option B in docs/design-review/video-editor-start-options) ----
+   Left: the AI editor, full height, about 28% wide, with the title above it. Right: the video on top (60%) with
+   undo/redo/Export over it, and the timeline under it (40%). The right-hand tool panel is off. */
+:root .cv-ed.cv-ed-pro.cv-ed-ai { display: grid; grid-template-rows: minmax(0, 1fr); }
+.cv-ed-ai .cv-ed-main { display: grid; grid-template-columns: minmax(320px, 28%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0; min-height: 0; }
+.cv-ed-ai .cv-ed-left { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; background: var(--ed-panel); border-right: 1px solid var(--ed-line); }
+.cv-ed-ai .cv-ed-left > .cv-ed-top { flex: none; height: 56px; }
+.cv-ed-ai .cv-ed-left > .cv-ed-chat { flex: 1 1 auto; min-height: 0; height: auto; }
+.cv-ed-ai .cv-ed-right { display: grid; grid-template-rows: minmax(0, 60fr) minmax(0, 40fr); min-width: 0; min-height: 0; }
+.cv-ed-ai .cv-ed-centre { position: relative; min-height: 0; padding: 16px 16px 12px; border-bottom: 1px solid var(--ed-line); }
+.cv-ed-ai .cv-ed-stage-actions { position: absolute; top: 10px; right: 12px; z-index: 3; margin: 0; display: flex; align-items: center; gap: 4px; }
+.cv-ed-ai .cv-ed-export-pop { top: 52px; right: 12px; left: auto; }
+.cv-ed-ai .cv-ed-lower { display: grid; grid-template-rows: 40px minmax(0, 1fr); min-height: 0; }
+.cv-ed-ai .cv-ed-lower .cv-ed-transport { border-top: 0; }
+.cv-ed-ai .cv-ed-bottom { min-height: 0; overflow: auto; }
+
+/* The storyboard frame over the empty player, grey like a sketch until footage lands. */
+.cv-ed-sb-frame { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.cv-ed-sb-frame video { position: absolute; top: 0; left: 50%; height: 100%; width: auto; aspect-ratio: 9 / 16; transform: translateX(-50%); object-fit: cover; border-radius: var(--radius); filter: grayscale(1) contrast(1.1) brightness(1.05); }
+.cv-ed-sb-tag { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.92); color: var(--ed-fg); font: 500 11px/1.4 var(--font-mono, ui-monospace, monospace); }
+
+/* Storyboard slots on the Video lane: dashed, grey frame, "+ Footage". */
+.cv-ed-slot { position: absolute; top: 3px; bottom: 3px; display: flex; flex-direction: column; overflow: hidden; border: 1.5px dashed var(--ed-line-strong); border-radius: 4px; background: repeating-linear-gradient(135deg, var(--ed-panel-2) 0 6px, color-mix(in srgb, var(--ed-line) 70%, var(--ed-panel-2)) 6px 7px); }
+.cv-ed-slot[data-over] { border-color: var(--ed-accent); background: color-mix(in srgb, var(--ed-accent) 8%, var(--ed-panel)); }
+.cv-ed-slot-name { flex: none; padding: 2px 6px; font: 500 11px/1.4 var(--font-mono, ui-monospace, monospace); color: var(--ed-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-ed-slot-frame { flex: 1 1 auto; min-height: 0; width: 100%; object-fit: cover; filter: grayscale(1) contrast(1.1); opacity: 0.55; pointer-events: none; }
+.cv-ed-slot-add { position: absolute; right: 4px; bottom: 4px; padding: 2px 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.94); color: var(--ed-accent); font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.cv-ed-slot-add input, .cv-ed-start-line input, .cv-ed-start-main input, .cv-ed-start-drop input, .cv-ed-chat-attach input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* The start card at the top of the AI editor, while the timeline is empty. */
+.cv-ed-start { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--ed-line); border-radius: 12px; background: color-mix(in srgb, var(--ed-panel-2) 60%, var(--ed-panel)); }
+/* Heading and body follow the Storyboards card's title and handle (2 Dec 2026): 16px semibold, then 13px. The editor
+   scope remaps --text-sm to 12px, so the body names 13px directly. */
+:root[data-ui="altitude"] .cv-ed-start h3 { margin: 0; font: 600 var(--text-body)/1.3 var(--font-sans); letter-spacing: normal; color: var(--ed-fg); }
+.cv-ed-start > p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ed-muted); }
+.cv-ed-start-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cv-ed-start-main, .cv-ed-start-line { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.cv-ed-start-main { border: 0; background: var(--ed-accent); color: #fff; }
+.cv-ed-start-main:disabled, .cv-ed-start-main[data-off] { opacity: 0.5; cursor: default; }
+.cv-ed-start-line { border: 1px solid var(--ed-line-strong); background: var(--ed-panel); color: var(--ed-fg); }
+.cv-ed-start-line[data-off] { opacity: 0.5; cursor: default; }
+.cv-ed-start-shots { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ed-line); }
+.cv-ed-start-shots li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--ed-line); font-size: 12px; color: var(--ed-fg); }
+.cv-ed-start-shots li span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-ed-start-shots li span:last-child { flex: none; font: 400 11px/1.6 var(--font-mono, ui-monospace, monospace); color: var(--ed-muted); }
+.cv-ed-start-shots li[data-ready] span:last-child { font-family: inherit; font-weight: 600; color: var(--ok, #17663a); }
+.cv-ed-start-drop { position: relative; display: block; cursor: pointer; margin: 0; padding: 12px; border: 1.5px dashed var(--ed-line-strong); border-radius: 10px; text-align: center; font-size: 12px; color: var(--ed-muted); }
+.cv-ed-start-drop:hover { border-color: var(--ed-accent); color: var(--ed-fg); }
+.cv-ed-start-drop[data-off] { opacity: 0.5; cursor: default; }
+.cv-ed-chat-log[data-drop] { outline: 2px dashed var(--ed-accent); outline-offset: -4px; border-radius: 10px; }
+.cv-ed-chat-attach { position: relative; flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-left: -8px; border: 1px solid var(--ed-line); border-radius: 9px; color: var(--ed-fg); cursor: pointer; }
+.cv-ed-chat-attach[data-off] { opacity: 0.4; cursor: default; }
+
+/* ---- AI editor, option A (2 Dec 2026, docs/design-review/ai-editor-options) ----
+   Header with the storyboard's size, a bar with how many shots have footage, the footage block that stays on the import
+   and editing screens (heading, import box, shot list), the conversation as edit cards, the next suggestion, the tools
+   and a prompt box. Captions and music lanes are taller, and the tracks sit in the middle of the timeline area. */
+.cv-ed-aia { padding: 0; gap: 0; }
+.cv-ed-aia .cv-ed-chat-head { margin: 0; height: 52px; padding: 0 18px; gap: 7px; font: 600 16px/1.3 var(--font-sans); }
+.cv-ed-aia .cv-ed-chat-head svg { width: 15px; height: 15px; }
+.cv-ed-aia-meta { margin-left: auto; font: 400 11px var(--font-mono, ui-monospace, monospace); color: var(--ed-muted); }
+.cv-ed-aia-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--ed-line); background: var(--ed-bg); }
+.cv-ed-aia-scope { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px solid var(--ed-line-strong); border-radius: 999px; background: var(--ed-panel); font-size: 12px; font-weight: 500; color: var(--ed-fg); }
+.cv-ed-aia-scope i { width: 6px; height: 6px; border-radius: 999px; background: var(--ed-accent); }
+.cv-ed-aia-len { margin-left: auto; font: 400 11px var(--font-mono, ui-monospace, monospace); color: var(--ed-muted); white-space: nowrap; }
+.cv-ed-aia-len b { font-weight: 500; color: var(--ed-fg); }
+.cv-ed-aia .cv-ed-chat-log { gap: 14px; padding: 18px 16px 20px; }
+.cv-ed-aia .cv-ed-chat-log > * { flex: none; }
+.cv-ed-aia-foot { display: grid; gap: 12px; }
+:root[data-ui="altitude"] .cv-ed-aia-foot h3 { margin: 0; font: 600 var(--text-body)/1.3 var(--font-sans); letter-spacing: normal; color: var(--ed-fg); }
+.cv-ed-aia-foot > p { margin: -2px 0 0; font-size: 13px; line-height: 1.5; color: var(--ed-fg); }
+.cv-ed-aia-drop { position: relative; display: grid; justify-items: center; gap: 6px; padding: 24px 16px; border: 1.5px dashed var(--ed-line-strong); border-radius: 14px; background: color-mix(in srgb, var(--ed-accent-soft) 45%, var(--ed-panel)); text-align: center; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.cv-ed-aia-drop:hover { border-color: var(--ed-accent); background-color: var(--ed-accent-soft); }
+.cv-ed-aia-drop[data-off] { opacity: .5; cursor: default; }
+.cv-ed-aia-drop input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.cv-ed-aia-up { display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 2px; border-radius: 12px; background: var(--ed-accent); color: #fff; }
+.cv-ed-aia-drop strong { font-size: 14px; font-weight: 600; color: var(--ed-fg); }
+.cv-ed-aia-drop small { font-size: 12px; color: var(--ed-muted); }
+.cv-ed-aia-foot > .cv-ed-aia-sec { padding-top: 16px; }
+.cv-ed-aia-sec { font: 500 11px var(--font-mono, ui-monospace, monospace); color: var(--ed-muted); text-transform: uppercase; letter-spacing: .06em; }
+.cv-ed-aia-shots { list-style: none; margin: -4px 0 0; padding: 0; border-top: 1px solid var(--ed-line); }
+.cv-ed-aia-shots li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--ed-line); font-size: 12px; color: var(--ed-fg); }
+.cv-ed-aia-shots li > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-ed-aia-shots li > span:last-child { font: 400 11px var(--font-mono, ui-monospace, monospace); color: var(--ed-muted); }
+.cv-ed-aia-shots i { position: relative; width: 26px; height: 38px; border-radius: 5px; overflow: hidden; background: var(--ed-strip); outline: 1.5px dashed var(--ed-line-strong); outline-offset: -1.5px; }
+.cv-ed-aia-shots video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1); opacity: .45; pointer-events: none; }
+.cv-ed-aia-shots li[data-placed] i { outline: 0; }
+.cv-ed-aia-shots li[data-placed] video { filter: none; opacity: 1; }
+.cv-ed-aia-shots li[data-placed] > span:last-child { color: var(--ed-ok); font-weight: 500; }
+/* The conversation: your message on the right in blue, each answer a card. */
+.cv-ed-aia .cv-ed-chat-msg[data-who="user"] { align-self: flex-end; max-width: 85%; padding: 8px 12px; border: 0; border-radius: 14px 14px 4px 14px; background: var(--ed-accent); color: #fff; }
+.cv-ed-aia-card { gap: 8px !important; padding: 12px; border: 1px solid var(--ed-line); border-radius: 14px; background: var(--ed-panel); }
+.cv-ed-aia-card-h { display: flex; align-items: flex-start; gap: 8px; }
+.cv-ed-aia-card-h strong { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.45; color: var(--ed-fg); }
+.cv-ed-aia-card[data-error] .cv-ed-aia-card-h strong { color: var(--ed-no); }
+.cv-ed-aia-spark { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; background: var(--ed-accent-soft); color: var(--ed-accent); }
+.cv-ed-aia-badge { flex: none; padding: 3px 7px; border-radius: 999px; background: var(--ed-early-soft); color: var(--ed-ok); font: 500 10px var(--font-mono, ui-monospace, monospace); white-space: nowrap; }
+.cv-ed-aia-diff { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.cv-ed-aia-diff .cv-ed-chat-step { color: var(--ed-fg); }
+.cv-ed-aia-card .cv-ed-chat-result { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-top: 0; }
+.cv-ed-aia-card .cv-ed-chat-result:empty { display: none; }
+.cv-ed-aia-card .cv-ed-chat-note { flex-basis: 100%; }
+.cv-ed-aia-card :is(.cv-ed-chat-revert, .cv-ed-chat-reverted) { margin-left: auto; padding: 6px 11px; border: 1px solid var(--ed-line-strong); border-radius: 999px; text-decoration: none; font-size: 11px; font-weight: 500; }
+.cv-ed-aia-card .cv-ed-chat-reverted { border-style: dashed; }
+/* Suggested next: a dashed row, solid blue on hover. */
+.cv-ed-aia .cv-ed-chat-suggest { justify-content: stretch; margin-top: -6px; }
+.cv-ed-aia .cv-ed-chat-chip { flex: 1; display: flex; align-items: center; gap: 9px; height: auto; padding: 10px 12px; border: 1px dashed var(--ed-line-strong); border-radius: 10px; background: var(--ed-panel); color: var(--ed-fg); font-size: 12px; text-align: left; }
+.cv-ed-aia .cv-ed-chat-chip svg { color: var(--ed-accent); }
+.cv-ed-aia .cv-ed-chat-chip:hover:not(:disabled) { border-style: solid; border-color: var(--ed-accent); background: var(--ed-panel); color: var(--ed-fg); }
+.cv-ed-aia .cv-ed-chat-ro { padding: 0 16px 8px; }
+/* Tools and prompt box. */
+.cv-ed-aia-composer { flex: none; display: grid; gap: 8px; padding: 12px; border-top: 1px solid var(--ed-line); background: var(--ed-panel); }
+.cv-ed-aia-tools { display: flex; flex-wrap: wrap; gap: 4px; }
+.cv-ed-aia-tool { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 1px solid var(--ed-line); border-radius: 999px; background: var(--ed-panel); color: var(--ed-fg); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; }
+.cv-ed-aia-tool::before { content: ''; width: 8px; height: 8px; border-radius: 2px; display: none; }
+.cv-ed-aia-tool[data-tool="trim"]::before { display: block; background: #e6e3ff; border: 1px solid #c9c2fb; }
+.cv-ed-aia-tool[data-tool="captions"]::before { display: block; background: #fde9b8; border: 1px solid #f2cf72; }
+.cv-ed-aia-tool[data-tool="music"]::before { display: block; background: #dff1e7; border: 1px solid #a9d9bd; }
+.cv-ed-aia-tool:hover:not(:disabled) { border-color: var(--ed-accent); color: var(--ed-accent); }
+.cv-ed-aia-tool:disabled { opacity: .45; cursor: default; }
+.cv-ed-aia .cv-ed-chat-form { display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; gap: 8px; padding: 10px; border-radius: 14px; }
+.cv-ed-aia .cv-ed-chat-form > input[type="text"] { grid-column: 1 / -1; grid-row: 1; min-height: 40px; padding: 0 2px; border: 0; outline: 0; background: transparent; font: inherit; font-size: 13px; color: var(--ed-fg); }
+.cv-ed-aia .cv-ed-chat-attach { grid-column: 1; grid-row: 2; margin: 0; width: 30px; height: 30px; }
+.cv-ed-aia .cv-ed-chat-attach[data-hot] { border-color: var(--ed-accent); background: var(--ed-accent-soft); color: var(--ed-accent); }
+.cv-ed-aia .cv-ed-chat-send { grid-column: 3; grid-row: 2; }
+/* The stage while there is no footage: the storyboard frame in grey with a note. */
+.cv-ed-sb-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 999px; background: var(--ed-panel); color: var(--ed-fg); font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: var(--ed-shadow); }
+/* Timeline: taller captions and music lanes; the tracks sit in the middle of the space under the transport bar. */
+.cv-ed-ai .cv-ed-tl-row[data-lane="captions"], .cv-ed-ai .cv-ed-tl-row[data-lane="music"] { height: 48px; }
+.cv-ed-ai .cv-ed-bottom { display: flex; flex-direction: column; justify-content: safe center; }
+.cv-ed-ai .cv-ed-bottom > .cv-ed-tl-scroll { flex: none; }

@@ -16,6 +16,8 @@ const PAD_PX = 16 // room after the last bar
 
 const LANE_NAME: Record<LaneId, Key> = { text: 'editor.lane.text', captions: 'editor.lane.captions', video: 'editor.lane.video', voice: 'editor.lane.voice', music: 'editor.lane.music' }
 const LANE_ICON = { text: 'text', captions: 'captions', video: 'film', voice: 'mic', music: 'music' } as const
+const HIDDEN_LANES: LaneId[] = ['voice']
+
 // Which lanes can be hidden (they draw something) and which muted (they make sound).
 const CAN_HIDE: Record<LaneId, boolean> = { text: true, captions: true, video: true, voice: false, music: false }
 const CAN_MUTE: Record<LaneId, boolean> = { text: false, captions: false, video: true, voice: true, music: true }
@@ -51,6 +53,9 @@ interface Props {
   onKeepMark: (mark: Mark) => void
   onRemoveMark: (clipId: string, mark: Mark) => Promise<string | null> // an error to show, or null once removed
   musicPeaks: Peaks | null
+  // The storyboard while the timeline has no clips (2 Dec 2026): one dashed slot per shot, as long as the shot.
+  slots?: { label: string; seconds: number; frame?: string; ready: boolean }[]
+  onSlot?: (shotIndex: number, files: File[]) => void // footage dropped or picked on a slot
 }
 
 const WAVE_PX = 2 // one waveform column per this many pixels
@@ -62,7 +67,7 @@ const columnsFor = (widthPx: number) => Math.min(MAX_COLS, Math.max(1, Math.roun
 // voiceover, music) with its header on the left. Bars are selected by a click; texts and speech captions are dragged and
 // trimmed, clips are reordered and trimmed. Drags snap to edges and the playhead while snapping is on.
 export function Timeline(props: Props) {
-  const { project, lanes, sources, frame, readOnly, timeline, selection, onSelect, nameOf, nodeOf, onJump, onProject, onSeek, pxPerSec, snap, hidden, muted, onHide, onMute, duck, scrollRef, looks, thumbSrc, marks, pins, onKeepMark, onRemoveMark, musicPeaks } = props
+  const { project, lanes, sources, frame, readOnly, timeline, selection, onSelect, nameOf, nodeOf, onJump, onProject, onSeek, pxPerSec, snap, hidden, muted, onHide, onMute, duck, scrollRef, looks, thumbSrc, marks, pins, onKeepMark, onRemoveMark, musicPeaks, slots, onSlot } = props
   const [menu, setMenu] = useState<{ clipId: string; x: number; y: number } | null>(null) // a clip's right-click menu
   const [pop, setPop] = useState<{ clipId: string; mark: Mark; x: number; y: number } | null>(null) // an AI marker's popover
   const [popBusy, setPopBusy] = useState(false)
@@ -114,7 +119,8 @@ export function Timeline(props: Props) {
   const menuClip = menu ? project.clips.find((c) => c.id === menu.clipId) : undefined
   const menuNode = menuClip ? nodeOf(menuClip) : null
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
-  const total = totalLength(project)
+  const slotTotal = (slots ?? []).reduce((n, x) => n + x.seconds, 0)
+  const total = totalLength(project) || slotTotal
   const starts = clipStarts(project)
   const musicVol = project.music ? project.music.volume : null
   const musicWave = useMemo(() => {
@@ -246,7 +252,8 @@ export function Timeline(props: Props) {
               ))}
             </div>
           </div>
-          {LANES.map((lane) => {
+          {/* The voiceover lane is hidden for now (2 Dec 2026); remove it from HIDDEN_LANES to bring it back. */}
+          {LANES.filter((l) => !HIDDEN_LANES.includes(l)).map((lane) => {
             const name = t(LANE_NAME[lane])
             const off = hidden.has(lane) || muted.has(lane)
             return (
@@ -266,7 +273,9 @@ export function Timeline(props: Props) {
                   <span className="cv-ed-lane-name">{name}</span>
                 </div>
                 <div className="cv-ed-lanebody" style={{ width }} onPointerDown={(e) => e.target === e.currentTarget && onSelect(null)}>
-                  {lane === 'video' ? (
+                  {lane === 'video' && slots?.length ? (
+                    <SlotBars slots={slots} pxPerSec={pxPerSec} onSlot={readOnly ? undefined : onSlot} />
+                  ) : lane === 'video' ? (
                     <DndContext sensors={sensors} onDragEnd={onDragEnd}>
                       {project.clips.map((c, i) => (
                         <ClipBar
@@ -568,5 +577,40 @@ function LaneBar({ lane, bar, pxPerSec, selected, disabled, project, title, targ
       </span>
       {bar.trimmable && !disabled && <span className="cv-ed-edge cv-ed-edge-out" role="separator" aria-label={t('editor.clip.trimOut')} onPointerDown={begin('out')} />}
     </div>
+  )
+}
+
+// The storyboard's shots on the Video lane before any clip is there. A slot takes footage dropped on it or picked with "+ Footage".
+function SlotBars({ slots, pxPerSec, onSlot }: { slots: NonNullable<Props['slots']>; pxPerSec: number; onSlot?: Props['onSlot'] }) {
+  const [over, setOver] = useState<number | null>(null)
+  let at = 0
+  return (
+    <>
+      {slots.map((x, i) => {
+        const left = at * pxPerSec
+        at += x.seconds
+        return (
+          <div
+            key={i}
+            className="cv-ed-slot"
+            data-ready={x.ready || undefined}
+            data-over={over === i || undefined}
+            style={{ left, width: Math.max(x.seconds * pxPerSec - 2, 8) }}
+            onDragOver={(e) => { if (onSlot && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(i) } }}
+            onDragLeave={() => setOver(null)}
+            onDrop={(e) => { if (!onSlot) return; e.preventDefault(); setOver(null); onSlot(i, Array.from(e.dataTransfer.files)) }}
+          >
+            <span className="cv-ed-slot-name">{x.label}</span>
+            {x.frame && <video className="cv-ed-slot-frame" src={x.frame} preload="metadata" muted playsInline tabIndex={-1} aria-hidden="true" />}
+            {onSlot && (
+              <label className="cv-ed-slot-add">
+                {x.ready ? t('editor.start.slotReady') : t('editor.start.slotAdd')}
+                <input type="file" multiple accept="video/mp4,video/quicktime,video/x-m4v,video/webm,.mp4,.mov,.m4v,.webm" onChange={(e) => { if (e.target.files?.length) onSlot(i, Array.from(e.target.files)); e.target.value = '' }} />
+              </label>
+            )}
+          </div>
+        )
+      })}
+    </>
   )
 }

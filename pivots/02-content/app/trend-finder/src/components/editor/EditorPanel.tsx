@@ -14,7 +14,7 @@ import { pollGen } from '../../lib/canvas/api'
 import { getPendingVoices, getVoices, importTts, startTts, type PendingVoice, type VoiceInfo } from '../../lib/editor/api'
 import { useTakeAnalysis } from '../../lib/editor/useTakeAnalysis'
 import { fillShotIds } from '../../lib/storyboard'
-import { addVoice, clipLength, clipStarts, clipStatus, FPS, moveClip, newClipId, reelDurationInFrames, removeClip, sourceKey, sourcesWithShots, shotRanges, splitAt, totalLength, MAX_TOTAL } from '../../lib/editor/timeline'
+import { addVoice, insertClip, clipLength, clipStarts, clipStatus, FPS, moveClip, newClipId, reelDurationInFrames, removeClip, sourceKey, sourcesWithShots, shotRanges, splitAt, totalLength, MAX_TOTAL } from '../../lib/editor/timeline'
 import type { EditProject, ReelInput, VoiceSeg } from '../../lib/editor/types'
 import { reelBrand, reelInput, shotLines } from '../../lib/editor/preview'
 import { Reel } from '../../remotion/Reel'
@@ -431,6 +431,17 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
     fitted.current = true
     setPx(fitZoom(openLength, el.clientWidth - HEAD_PX - 24, MIN_PX, MAX_PX))
   }, [openLength])
+  // Option A (2 Dec 2026): once imported takes arrive on an empty timeline, the AI makes the first cut by itself, as the
+  // import box promises. It runs once per import. (Hooks sit above the loading returns; fill is defined below them.)
+  const cutAfterImport = useRef<number | null>(null)
+  const fillRef = useRef<(() => Promise<number>) | null>(null)
+  useEffect(() => {
+    const from = cutAfterImport.current
+    if (from === null || allTakes.length <= from) return
+    cutAfterImport.current = null
+    if (current()?.clips.length === 0) void fillRef.current?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allTakes.length])
   if (loadError) return <ErrorText text={loadError} />
   if (!project || !inputProps) return <p className="muted">{t('editor.loading')}</p>
 
@@ -462,7 +473,55 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
   const pages = projectPages(project, lines, words)
   const pageLines = pages.map((pg) => ({ start: pg.startMs / 1000, end: (pg.startMs + pg.durationMs) / 1000, text: pg.text }))
   const zoneWarnings = safeZoneWarnings(project, pages, settings.preset)
-  const fill = async () => setSkipped(await timeline.fill(allTakes))
+  const fill = async () => {
+    const left = await timeline.fill(allTakes)
+    // Footage the canvas doesn't link to its shot (the prepared demo's clips) is placed by the shot it belongs to.
+    const base = current()
+    if (base && base.clips.length === 0 && !locked) {
+      let out = base
+      const missing: string[] = []
+      for (const sh of filled) {
+        const src = (sources ?? []).find((x) => x.shotId === sh.id)
+        const next = src ? insertClip(out, { kind: src.kind, id: src.id, shotId: src.shotId }, src.duration, out.clips.length, newClipId(out)) : out
+        if (next === out && sh.id) missing.push(sh.id)
+        out = next
+      }
+      if (out !== base) {
+        update(out)
+        setSkipped(missing)
+        return missing.length
+      }
+    }
+    setSkipped(left)
+    return left.length
+  }
+  // A shot has footage when a take or a prepared clip belongs to it.
+  const shotReady = (i: number) => {
+    const id = filled[i]?.id
+    return !!id && (allTakes.some((x) => x.shotId === id) || (shotSources ?? []).some((x) => x.shotId === id))
+  }
+  // The storyboard on the timeline while it has no clips: one dashed slot per shot, as long as the shot, showing its
+  // prepared clip or first take when there is one.
+  const slots = filled.map((sh, i) => {
+    const src = (sources ?? []).find((x) => x.shotId === sh.id)
+    return { label: t('editor.start.shot', { n: i + 1, title: shotTitle(sh) }), seconds: shotSeconds(sh) ?? 2, frame: src ? `${src.url}#t=0.1` : undefined, ready: shotReady(i) }
+  })
+  // Import footage: the files go to the shots that have none yet, in storyboard order, then round again.
+  const importFootage = async (files: File[]): Promise<number | null> => {
+    if (!uploads || locked || files.length === 0) return null
+    const empty = filled.map((_, i) => i).filter((i) => !shotReady(i))
+    const order = empty.length ? empty : filled.map((_, i) => i)
+    const groups = new Map<number, File[]>()
+    files.forEach((f, k) => { const i = order[k % order.length]; groups.set(i, [...(groups.get(i) ?? []), f]) })
+    for (const [i, fs] of groups) uploads.upload(i, fs)
+    if (current()?.clips.length !== 0) return null
+    // Every shot already has footage (the prepared demo's clips): the first cut is made now from it. Otherwise it waits for
+    // the uploaded takes (the effect above runs it when they arrive).
+    if (empty.length === 0) return fill()
+    cutAfterImport.current = allTakes.length
+    return null
+  }
+  fillRef.current = fill
 
   const steps = stepsDone({ project, clientHasLogo: !!kit?.logo, cut })
   const done = tabsDone(
@@ -584,53 +643,72 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
   const canRedo = hist.current.future.length > 0
 
   return (
-    <div className="cv-ed cv-ed-full cv-ed-pro nokey">
-      <header className="cv-ed-top">
-        <button type="button" className="cv-ed-ib" aria-label={t('editor.back')} title={t('editor.back')} onClick={onBack}>
-          <Icon name="back" />
-        </button>
-        <nav className="cv-ed-crumb" aria-label={t('editor.crumb')}>
-          {client?.name && <span className="cv-ed-crumb-dim">{client.name}</span>}
-          {client?.name && <span className="cv-ed-crumb-dim" aria-hidden="true">/</span>}
-          <b>{t('editor.crumb')}</b>
-          {selClip && <span className="cv-ed-crumb-dim">· {nameOf(selClip)}</span>}
-        </nav>
-        <div className="cv-ed-top-end">
-          <div className="cv-ed-status" role="status">
-            {stale ? (
-              <span className="cv-ed-stale">
-                {t('editor.stale')}{' '}
-                <button type="button" className="btn btn-ghost btn-sm" onClick={reload}>{t('editor.reload')}</button>
-              </span>
-            ) : save === 'failed' ? (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void flush()}>{t('editor.save.failed')}</button>
-            ) : save === 'saving' ? (
-              <span className="cv-ed-save">{t('editor.save.saving')}</span>
-            ) : save === 'saved' ? (
-              <span className="cv-ed-save"><Icon name="check" size={12} />{t('editor.save.saved')}</span>
-            ) : null}
-            {readOnly && <span className="cv-ed-save">{t('editor.readOnly')}</span>}
-          </div>
-          <button type="button" className="cv-ed-ib" aria-label={t('editor.tp.undo')} title={t('editor.tp.undo')} disabled={locked || !canUndo} onClick={undo}>
-            <Icon name="undo" />
-          </button>
-          <button type="button" className="cv-ed-ib" aria-label={t('editor.tp.redo')} title={t('editor.tp.redo')} disabled={locked || !canRedo} onClick={redo}>
-            <Icon name="redo" />
-          </button>
-          <button type="button" className="cv-ed-export-btn" aria-expanded={exportOpen} aria-controls="cv-ed-export" data-done={steps.export || undefined} onClick={() => setExportOpen((o) => !o)}>
-            <Icon name={steps.export ? 'check' : 'export'} />
-            {t('editor.exportMenu')}
-            {steps.export && <span className="sr-only"> ({t('editor.step.done')})</span>}
-            <Icon name="chevronDown" size={12} />
-          </button>
-        </div>
-      </header>
+    // 2 Dec 2026 (option B in docs/design-review/video-editor-start-options): the AI editor is the core. It is a full-height
+    // column on the left (about 28%); the video sits top right (60%) and the timeline under it (40%). The right-hand tool
+    // panel is switched off (SIDE_PANEL); its tools are reached by asking the AI editor.
+    <div className="cv-ed cv-ed-full cv-ed-pro cv-ed-ai nokey">
       <div className="cv-ed-main">
         {/* The left column is the chat only, open from the start, so the conversation is always there. */}
         <aside className="cv-ed-left">
-          <ChatPanel planId={planId} readOnly={locked} getProject={current} onApply={applyAi} lastAiLabel={aiUndo?.label ?? null} onUndo={undoAi} project={project} />
+          <header className="cv-ed-top">
+            <button type="button" className="cv-ed-ib" aria-label={t('editor.back')} title={t('editor.back')} onClick={onBack}>
+              <Icon name="back" />
+            </button>
+            <nav className="cv-ed-crumb" aria-label={t('editor.crumb')}>
+              {client?.name && <span className="cv-ed-crumb-dim">{client.name}</span>}
+              {client?.name && <span className="cv-ed-crumb-dim" aria-hidden="true">/</span>}
+              <b>{t('editor.crumb')}</b>
+              {selClip && <span className="cv-ed-crumb-dim">· {nameOf(selClip)}</span>}
+            </nav>
+          </header>
+          <ChatPanel
+            planId={planId}
+            readOnly={locked}
+            getProject={current}
+            onApply={applyAi}
+            lastAiLabel={aiUndo?.label ?? null}
+            onUndo={undoAi}
+            project={project}
+            start={{
+              shots: filled.map((s, i) => ({ label: t('editor.start.shot', { n: i + 1, title: shotTitle(s) }), seconds: shotSeconds(s), ready: shotReady(i), frame: slots[i]?.frame, placed: !!s.id && project.clips.some((c) => c.source.shotId === s.id) })),
+              useChat: allTakes.length > 0,
+              onFill: fill,
+              onImport: uploads ? importFootage : null,
+            }}
+          />
         </aside>
+        <div className="cv-ed-right">
         <div className="cv-ed-centre">
+            <div className="cv-ed-top-end cv-ed-stage-actions">
+              <div className="cv-ed-status" role="status">
+                {stale ? (
+                  <span className="cv-ed-stale">
+                    {t('editor.stale')}{' '}
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={reload}>{t('editor.reload')}</button>
+                  </span>
+                ) : save === 'failed' ? (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => void flush()}>{t('editor.save.failed')}</button>
+                ) : save === 'saving' ? (
+                  <span className="cv-ed-save">{t('editor.save.saving')}</span>
+                ) : save === 'saved' ? (
+                  <span className="cv-ed-save"><Icon name="check" size={12} />{t('editor.save.saved')}</span>
+                ) : null}
+                {readOnly && <span className="cv-ed-save">{t('editor.readOnly')}</span>}
+              </div>
+              <button type="button" className="cv-ed-ib" aria-label={t('editor.tp.undo')} title={t('editor.tp.undo')} disabled={locked || !canUndo} onClick={undo}>
+                <Icon name="undo" />
+              </button>
+              <button type="button" className="cv-ed-ib" aria-label={t('editor.tp.redo')} title={t('editor.tp.redo')} disabled={locked || !canRedo} onClick={redo}>
+                <Icon name="redo" />
+              </button>
+              <button type="button" className="cv-ed-export-btn" aria-expanded={exportOpen} aria-controls="cv-ed-export" data-done={steps.export || undefined} onClick={() => setExportOpen((o) => !o)}>
+                <Icon name={steps.export ? 'check' : 'export'} />
+                {t('editor.exportMenu')}
+                {steps.export && <span className="sr-only"> ({t('editor.step.done')})</span>}
+                <Icon name="chevronDown" size={12} />
+              </button>
+            </div>
+
           <div className="cv-ed-player" ref={playerBox}>
             <Player
               ref={player}
@@ -648,6 +726,13 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
               style={{ height: '100%', aspectRatio: '9 / 16', maxWidth: '100%' }}
             />
             {safe && <SafeZoneOverlay player={player} host={playerBox} platform={platform} />}
+            {project.clips.length === 0 && slots.length > 0 && (
+              <div className="cv-ed-sb-frame" aria-hidden="true">
+                {slots[0].frame && <video src={slots[0].frame} preload="metadata" muted playsInline tabIndex={-1} />}
+                <span className="cv-ed-sb-tag">{t('editor.start.storyboardTag', { n: 1 })}</span>
+                <span className="cv-ed-sb-hint">{t('editor.a.playsHere')}</span>
+              </div>
+            )}
           </div>
           {/* over the player, never over the tabs; always mounted, so a running export keeps being followed while closed */}
           <div id="cv-ed-export" className="cv-ed-export-pop" hidden={!exportOpen} onKeyDown={(e) => e.key === 'Escape' && setExportOpen(false)}>
@@ -667,7 +752,7 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
             <ExportBar ideaId={ideaId} clientId={clientId} focus={focus} edit={edit} timeline={timeline} readOnly={locked} brandKey={`${kit?.logo ?? ''}|${kit?.color ?? ''}|${kit?.font ?? ''}`} musicKey={musicKey} linesKey={JSON.stringify(lines)} onCut={setCut} />
           </div>
         </div>
-        <div className="cv-ed-side" aria-label={t('editor.inspector')}>
+        {SIDE_PANEL && <div className="cv-ed-side" aria-label={t('editor.inspector')}>
           <ToolTabs tool={tool} onTool={openTool} done={done} />
           <div className="cv-ed-panel" role="tabpanel" id={`cv-ed-panel-${tool}`} aria-labelledby={`cv-ed-tab-${tool}`}>
             <h2 className="cv-ed-panel-head">{t(tool === 'footage' ? 'editor.footage.title' : TOOL_LABEL[tool])}</h2>
@@ -749,8 +834,8 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
             {tool === 'music' && <MusicTool ideaId={ideaId} project={project} file={musicFile} onFile={(f) => { setMusicFile(f); setMusicKey((n) => n + 1) }} readOnly={locked} onProject={update} />}
             {tool === 'brand' && <BrandTool client={client} project={project} readOnly={locked} onProject={update} />}
           </div>
-        </div>
-      </div>
+        </div>}
+        <div className="cv-ed-lower">
       <Transport
         playing={playing}
         frame={frame}
@@ -781,13 +866,8 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
         onMarks={() => setShowMarks((v) => !v)}
       />
       <div className="cv-ed-bottom">
-        {project.clips.length === 0 && (
-          <div className="cv-ed-empty">
-            <p>{filled.length ? t('editor.empty') : ff('composeHint')}</p>
-            {filled.length > 0 && <button type="button" className="btn btn-primary btn-sm" disabled={locked || filled.length === 0} onClick={() => void fill()}>
-              {t('editor.fill')}
-            </button>}
-          </div>
+        {project.clips.length === 0 && filled.length === 0 && (
+          <div className="cv-ed-empty"><p>{ff('composeHint')}</p></div>
         )}
         {skipped.length > 0 && (() => {
           const nums = skipped.map((id) => shots.findIndex((s) => s.id === id) + 1).filter((n) => n > 0)
@@ -826,11 +906,25 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
           onKeepMark={(m) => setKept((cur) => new Set(cur).add(m.key))}
           onRemoveMark={removeMark}
           musicPeaks={musicPeaks}
+          slots={project.clips.length === 0 ? slots : undefined}
+          onSlot={uploads && !locked ? (i, files) => uploads.upload(i, files) : undefined}
         />
         <p className="cv-ed-hint">{t('editor.keys2')}</p>
       </div>
+        </div>
+        </div>
+      </div>
     </div>
   )
+}
+
+// The right-hand tool panel (Footage, Clips, AI suggestions, Text, Captions, Voiceover, Music, Brand, Transcript) is off
+// since 2 Dec 2026: the AI editor is the way to change the video. Its code stays so it can come back.
+const SIDE_PANEL = false
+const shotTitle = (s: Shot) => (s.shot ?? '').split('.')[0].trim().slice(0, 40)
+const shotSeconds = (s: Shot) => {
+  const [a, b] = (s.time ?? '').replace(/s$/, '').split(/[-–]/).map(parseFloat)
+  return Number.isFinite(a) && Number.isFinite(b) && b > a ? b - a : null
 }
 
 const LANE_TOOL: Record<LaneId, Tool> = { video: 'clips', text: 'text', captions: 'captions', voice: 'voice', music: 'music' }

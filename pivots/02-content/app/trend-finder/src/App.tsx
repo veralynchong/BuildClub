@@ -37,6 +37,8 @@ import { canvasStepFor } from './lib/guided/canvasTour'
 import { GUIDED_IDS } from './lib/guided/contracts'
 import { DEFAULT_FILTERS } from './lib/resultFilters'
 import { GuidedTour } from './components/demo/GuidedTour'
+
+const SHOW_GUIDE_CARD = false
 import type { CanvasGuideActions, CanvasGuideState } from './components/canvas/CanvasScreen'
 import type { Client, ContentType, Format, Platform, Shot, Video } from './types'
 import { adoptBreakdownShots } from './lib/hooks'
@@ -2340,7 +2342,8 @@ export default function App() {
         </main>
       </div>
 
-      {guidedRuntime && guideState && !openVideoId && !pendingSave && <GuidedTour state={guideState} lang={lang} busy={!!cardSearch || !!guideTarget || guideNavigating || (view === 'canvas' && guideCanvas.busy)} error={guideError}
+      {/* The Prepared demo step card is hidden (2 Dec 2026); the guided demo data still runs. Set SHOW_GUIDE_CARD to bring it back. */}
+      {SHOW_GUIDE_CARD && guidedRuntime && guideState && !openVideoId && !pendingSave && <GuidedTour state={guideState} lang={lang} busy={!!cardSearch || !!guideTarget || guideNavigating || (view === 'canvas' && guideCanvas.busy)} error={guideError}
         onNext={() => moveGuide('next')} onPrevious={() => moveGuide('previous')}
         canContinue={canvasCanContinue} onSkip={() => moveGuide('next', true)}
         onRoute={(route) => setGuideTarget({ ...guideState, stepId: 'canvas', route, canvasStep: 'shots', skippedCanvasSteps: [] })}
