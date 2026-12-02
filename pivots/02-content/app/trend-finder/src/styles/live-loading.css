@@ -1,6 +1,8 @@
 /* Search loading card (1 Dec 2026, option A): the Remake wordmark, letters bobbing in a wave, three pulsing blue dots,
    then the search line and the wait note. */
 .reading.rk-load { justify-items: center; text-align: center; gap: 0; padding: 40px 28px 28px; }
+/* No card around the loading animation (2 Dec 2026): no border, shadow or white box; it sits on the dotted page. */
+:root[data-ui="altitude"] .reading.rk-load { border: 0; box-shadow: none; background: transparent; }
 .rk-load-word {
   margin: 0 0 28px; display: inline-flex; align-items: baseline;
   font: 400 64px/1 var(--font-serif); letter-spacing: -0.02em; color: var(--fg);

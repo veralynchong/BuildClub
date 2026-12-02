@@ -5,7 +5,7 @@ import type { Shot } from '../../types'
 import { useApp } from '../../lib/appContext'
 import { getCut, type CutState } from '../../lib/cut'
 import { ff } from '../../lib/strings/freeform'
-import { t } from '../../lib/i18n'
+import { t, type Key } from '../../lib/i18n'
 import { serverText } from '../../lib/serverText'
 import type { SourcesHook } from '../../lib/editor/useSources'
 import type { TimelineActions } from '../../lib/editor/useTimelineActions'
@@ -87,6 +87,9 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
   const selected = selection?.lane === 'video' ? selection.id : null // the timeline clip the Clips tab shows
   const [cut, setCut] = useState<CutState | null>(null) // the export's state, reported by ExportBar for the export button
   const [exportOpen, setExportOpen] = useState(!!focus)
+  // One-click export (2 Dec 2026): the Export button asks ExportBar for the video; no panel opens.
+  const [exportRequest, setExportRequest] = useState(0)
+  const [quick, setQuick] = useState<{ working: boolean; error: string | null; blocked: Key | null }>({ working: false, error: null, blocked: null })
   // The export popover closes on Escape anywhere and on a press outside it (its own toggle button excepted).
   useEffect(() => {
     if (!exportOpen) return
@@ -701,11 +704,18 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
               <button type="button" className="cv-ed-ib" aria-label={t('editor.tp.redo')} title={t('editor.tp.redo')} disabled={locked || !canRedo} onClick={redo}>
                 <Icon name="redo" />
               </button>
-              <button type="button" className="cv-ed-export-btn" aria-expanded={exportOpen} aria-controls="cv-ed-export" data-done={steps.export || undefined} onClick={() => setExportOpen((o) => !o)}>
-                <Icon name={steps.export ? 'check' : 'export'} />
-                {t('editor.exportMenu')}
-                {steps.export && <span className="sr-only"> ({t('editor.step.done')})</span>}
-                <Icon name="chevronDown" size={12} />
+              {quick.error && !quick.working && <span className="cv-ed-export-err" role="alert">{quick.error}</span>}
+              <button
+                type="button"
+                className="cv-ed-export-btn"
+                data-done={steps.export || undefined}
+                aria-busy={quick.working || undefined}
+                disabled={locked || quick.working || quick.blocked !== null}
+                title={quick.blocked ? t(quick.blocked) : undefined}
+                onClick={() => setExportRequest((n) => n + 1)}
+              >
+                <Icon name="export" />
+                {quick.working ? t('editor.export.working') : t('editor.exportMenu')}
               </button>
             </div>
 
@@ -749,7 +759,7 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
               onShow={(sec) => seek(Math.round(sec * 30))}
               flush={flush}
             />
-            <ExportBar ideaId={ideaId} clientId={clientId} focus={focus} edit={edit} timeline={timeline} readOnly={locked} brandKey={`${kit?.logo ?? ''}|${kit?.color ?? ''}|${kit?.font ?? ''}`} musicKey={musicKey} linesKey={JSON.stringify(lines)} onCut={setCut} />
+            <ExportBar ideaId={ideaId} clientId={clientId} focus={focus} edit={edit} timeline={timeline} readOnly={locked} brandKey={`${kit?.logo ?? ''}|${kit?.color ?? ''}|${kit?.font ?? ''}`} musicKey={musicKey} linesKey={JSON.stringify(lines)} onCut={setCut} request={exportRequest} onQuick={setQuick} />
           </div>
         </div>
         {SIDE_PANEL && <div className="cv-ed-side" aria-label={t('editor.inspector')}>

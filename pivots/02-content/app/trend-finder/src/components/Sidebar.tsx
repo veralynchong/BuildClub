@@ -252,8 +252,7 @@ export function Sidebar(p: Props) {
           {inClient ? (
             <>
               {/* Founder sketch (15 Nov 2026): Home on its own, then the three working screens, then the two video screens. */}
-              {item('home', 'home', t('shell.side.home'))}
-              <div className="side-sep" />
+              {/* The client Dashboard (Home) came off the menu (2 Dec 2026); Find ideas is the first item. */}
               <span className="side-section-heading">Ideation &amp; Planning</span>
               {item(
                 'search',

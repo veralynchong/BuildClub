@@ -771,3 +771,6 @@
 .cv-ed-ai .cv-ed-tl-row[data-lane="captions"], .cv-ed-ai .cv-ed-tl-row[data-lane="music"] { height: 48px; }
 .cv-ed-ai .cv-ed-bottom { display: flex; flex-direction: column; justify-content: safe center; }
 .cv-ed-ai .cv-ed-bottom > .cv-ed-tl-scroll { flex: none; }
+/* One-click export (2 Dec 2026): a failed export says why beside the button; the button itself shows "Exporting…". */
+.cv-ed-export-err { max-width: 260px; margin-right: 6px; font-size: 12px; line-height: 1.35; color: var(--ed-no); text-align: right; }
+.cv-ed-export-btn:disabled { opacity: .5; cursor: default; }

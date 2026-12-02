@@ -147,7 +147,8 @@ function restoreTab(workspace: Workspace): View {
   if (workspace === 'all') return 'overview'
   if (saved === 'results') return 'search'
   if (saved === 'plan' || saved === 'canvas' || saved === 'storyboard' || saved === 'storyboardPick' || saved === 'board' || saved === 'review') return 'shortlist'
-  if (saved === 'home' || saved === 'search' || saved === 'research' || saved === 'shortlist' || saved === 'settings' || saved === 'boardPick') return saved
+  if (saved === 'home') return 'search' // the client Dashboard is removed (2 Dec 2026)
+  if (saved === 'search' || saved === 'research' || saved === 'shortlist' || saved === 'settings' || saved === 'boardPick') return saved
   return 'search'
 }
 
@@ -220,7 +221,9 @@ export default function App() {
     apply()
     return true
   }, [])
-  const setView = useCallback((next: View) => {
+  const setView = useCallback((target: View) => {
+    // The client Dashboard is removed (2 Dec 2026): anything that opened it opens Find ideas.
+    const next: View = target === 'home' ? 'search' : target
     const apply = () => {
       if (next === viewRef.current) return setViewRaw(next)
       withScreenTransition(() => setViewRaw(next))

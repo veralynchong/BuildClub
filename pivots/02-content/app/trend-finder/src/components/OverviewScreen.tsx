@@ -79,12 +79,14 @@ function ClientCard({ row, videoById, formatById, onOpen }: { row: Row; videoByI
 
   // The main action: review what's waiting, find ideas when behind, otherwise open the client's Home.
   type Action = { label: string; view: 'home' | 'review' | 'search'; primary?: boolean }
-  const actions: Action[] =
+  // The client Dashboard is removed (2 Dec 2026), so its button is dropped from each card.
+  const actions: Action[] = (
     waiting > 0
       ? [{ label: t('home.overview.review', { n: waiting }), view: 'review', primary: true }, { label: t('home.overview.home'), view: 'home' }]
       : pace === 'behind'
         ? [{ label: t('home.overview.findIdeas'), view: 'search', primary: true }, { label: t('home.overview.home'), view: 'home' }]
-        : [{ label: t('home.overview.home'), view: 'home' }, { label: t('home.overview.findIdeas'), view: 'search' }]
+        : [{ label: t('home.overview.home'), view: 'home' }, { label: t('home.overview.findIdeas'), view: 'search', primary: true }]
+  ).filter((a) => a.view !== 'home')
 
   return (
     <article className={`ovc ovc-${pace}`} aria-labelledby={`ovc-${c.id}-name`}>

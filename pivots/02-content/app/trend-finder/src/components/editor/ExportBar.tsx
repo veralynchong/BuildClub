@@ -26,6 +26,20 @@ interface Props {
   musicKey: number // bumps when the music file is uploaded or replaced
   linesKey: string // the shots' lines, which are the captions while captions are on
   onCut: (cut: CutState | null) => void // the latest state of the export, for the step bar
+  // One-click export (2 Dec 2026): each new number asks for the video. A fresh finished video downloads at once;
+  // otherwise the export starts and the file downloads when it is done. onQuick reports what the Export button shows.
+  request?: number
+  onQuick?: (state: { working: boolean; error: string | null; blocked: Key | null }) => void
+}
+
+// Starts the browser's download of a finished video.
+const download = (url: string) => {
+  const a = document.createElement('a')
+  a.href = `${url}${url.includes('?') ? '&' : '?'}download=1`
+  a.download = ''
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
 }
 
 // Sending the export to the approver is off for now (AI edit plan, Phase 0); the code path stays for later.
@@ -34,7 +48,7 @@ const SEND_FOR_APPROVAL = false
 const isActive = (c: CutState | null) => c?.status === 'queued' || c?.status === 'running'
 
 // Export the timeline as a video, show the render's progress, then preview it and send it for review.
-export function ExportBar({ ideaId, clientId, focus = null, edit, timeline, readOnly, brandKey, musicKey, linesKey, onCut }: Props) {
+export function ExportBar({ ideaId, clientId, focus = null, edit, timeline, readOnly, brandKey, musicKey, linesKey, onCut, request = 0, onQuick }: Props) {
   const [cut, setCut] = useState<CutState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pollDead, setPollDead] = useState(false) // the polling failed while the export was active
@@ -184,6 +198,27 @@ export function ExportBar({ ideaId, clientId, focus = null, edit, timeline, read
 
   const active = isActive(cut) && !pollDead
   const output = cut?.source === 'editor' ? cut.output : undefined
+
+  // One-click export: a new request downloads the finished video when it is up to date, else exports and then downloads.
+  const wantDownload = useRef(false)
+  const seenRequest = useRef(request)
+  useEffect(() => {
+    if (request === seenRequest.current) return
+    seenRequest.current = request
+    if (readOnly || busy || active) return
+    if (output && !cut?.stale && cut?.status === 'done') return download(output.url)
+    wantDownload.current = true
+    void run()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request])
+  useEffect(() => {
+    if (!wantDownload.current) return
+    if (cut?.status === 'done' && output && !active) { wantDownload.current = false; download(output.url) }
+    else if (cut?.status === 'failed' || (error && !busy && !active)) wantDownload.current = false
+  }, [cut, output, active, error, busy])
+  useEffect(() => {
+    onQuick?.({ working: busy || active, error: cut?.status === 'failed' ? (cut.error ? serverText(cut.error) : t('editor.export.failed')) : error, blocked: reason })
+  }, [onQuick, busy, active, cut, error, reason])
   const review = output ? (cut?.review ?? null) : null
   const canSend = SEND_FOR_APPROVAL && !readOnly && !!output && !cut?.stale && !active && review?.status !== 'waiting' && review?.status !== 'approved' && review?.status !== 'rejected'
   const line = reviewLine(review, manager, formatDay)
