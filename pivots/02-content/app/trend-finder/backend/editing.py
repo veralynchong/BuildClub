@@ -326,7 +326,13 @@ def transcribe_voice(path: Path, work: Path) -> list[dict]:
     cutting.NO_WHISPER when whisper.cpp is not installed)."""
     wav = Path(work) / "voice.wav"
     cutting._ffmpeg(["-i", str(path), "-vn", "-ac", "1", "-ar", "16000", str(wav)], "Reading the voiceover")
-    return [{"text": text, "start": start, "end": end} for start, end, text in cutting.transcribe_words(wav, Path(work))]
+    words = cutting.transcribe_words(wav, Path(work))
+    total = cutting.probe(wav)["duration"]
+    silences = cutting.find_silences(wav, total)
+    if cutting.is_silent(silences, total):  # whisper writes "Thank you." for silence
+        return []
+    words = cutting.fit_to_silences(words, silences)
+    return [{"text": text, "start": start, "end": end} for start, end, text in words]
 
 
 def plan_client(conn, idea_id: str) -> dict:
@@ -868,12 +874,14 @@ def make_router(db, load, media_dir: Callable[[], Path], gens) -> APIRouter:
         path = voice_file(media_dir(), idea_id, vid)
         if path is None:
             return error(404, "That voiceover doesn't exist.")
-        with db() as conn:
-            saved = read(conn, idea_id)[1]
-        if any(isinstance(v, dict) and v.get("id") == vid for v in saved.get("voiceover") or []):
-            return error(409, VOICE_IN_USE)
-        path.unlink(missing_ok=True)
-        path.with_name(f"{vid}.words.json").unlink(missing_ok=True)
+        # Read, check and unlink under the lock so a save from another tab cannot add the voice in between.
+        with edit_lock:
+            with db() as conn:
+                saved = read(conn, idea_id)[1]
+            if any(isinstance(v, dict) and v.get("id") == vid for v in saved.get("voiceover") or []):
+                return error(409, VOICE_IN_USE)
+            path.unlink(missing_ok=True)
+            path.with_name(f"{vid}.words.json").unlink(missing_ok=True)
         return {"ok": True}
 
     return router
