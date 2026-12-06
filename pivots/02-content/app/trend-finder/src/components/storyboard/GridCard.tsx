@@ -23,7 +23,7 @@ export interface GridCardProps {
   onShotStep: (dir: -1 | 1) => void
 }
 
-export function GridCard({ cell, referenceCover, ideaId, selected, onSelect, onStep, onAsk, shotVersion, onShotStep }: GridCardProps) {
+export function GridCard({ cell, referenceCover, ideaId, selected, readOnly, price, busy, onSelect, onRefine, onRegenerate, onStep, onAsk, shotVersion, onShotStep }: GridCardProps) {
   const { shot, index, versions, shown, pending, failed, changed } = cell
   const done = versions.filter((v) => v.status === 'done')
   const at = shown ? done.findIndex((v) => v.id === shown.id) + 1 : 0
@@ -68,7 +68,11 @@ export function GridCard({ cell, referenceCover, ideaId, selected, onSelect, onS
             <button type="button" aria-label={t('grid.nextVersion')} disabled={shotVersion.at >= shotVersion.total} onClick={() => onShotStep(1)}>›</button>
           </span>
         )}
-        {/* "New version…" and "Regenerate" were removed (1 Dec 2026): shots change by prompt, not by making images. */}
+        {/* "New version…" and "Regenerate" are back (6 Dec 2026): a frame can be made or remade with AI, one at a time. */}
+        <span className="sg-act">
+          <button type="button" data-refine={index} disabled={readOnly || !cell.nodeId} onClick={(e) => { e.stopPropagation(); onRefine(e.currentTarget.closest('.sg-card')!.querySelector('.sg-frame')!.getBoundingClientRect()) }}>{t('grid.refine')}</button>
+          <button type="button" disabled={readOnly || !cell.nodeId || !!pending || busy || !price} title={price ? t('grid.regenerateCost', { price }) : t('grid.noModel')} onClick={(e) => { e.stopPropagation(); onRegenerate() }}>{price ? t('grid.regenerate') : t('grid.regenerateOff')}</button>
+        </span>
       </div>
       {/* Only the action shows under the frame; the line and camera tags were removed (1 Dec 2026). */}
       <div className="sg-fld"><label>{t('grid.show.action')}</label><p>{shot.shot}</p></div>
