@@ -736,6 +736,7 @@ export function EditorPanel({ ideaId, clientId, shots, edit, sources: footage, t
               style={{ height: '100%', aspectRatio: '9 / 16', maxWidth: '100%' }}
             />
             {safe && <SafeZoneOverlay player={player} host={playerBox} platform={platform} />}
+            {quick.working && <ExportProgress progress={cut?.progress ?? 0} step={cut?.step ? serverText(cut.step) : ''} />}
             {project.clips.length === 0 && slots.length > 0 && (
               <div className="cv-ed-sb-frame" aria-hidden="true">
                 {slots[0].frame && <video src={slots[0].frame} preload="metadata" muted playsInline tabIndex={-1} />}
@@ -938,3 +939,23 @@ const shotSeconds = (s: Shot) => {
 }
 
 const LANE_TOOL: Record<LaneId, Tool> = { video: 'clips', text: 'text', captions: 'captions', voice: 'voice', music: 'music' }
+
+// Over the preview while an export runs: the render's percent and step. The number climbs smoothly toward the real
+// progress instead of jumping, the way a progress bar on a real site does (7 Dec 2026).
+function ExportProgress({ progress, step }: { progress: number; step: string }) {
+  const [shown, setShown] = useState(0)
+  const target = Math.min(99, Math.round(progress * 100))
+  useEffect(() => {
+    const timer = window.setInterval(() => setShown((n) => (n < target ? n + 1 : n)), 60)
+    return () => window.clearInterval(timer)
+  }, [target])
+  return (
+    <div className="cv-ed-exporting" role="status" aria-live="polite">
+      <div className="cv-ed-exporting-card">
+        <span className="cv-ed-exporting-pct">{shown}%</span>
+        <span className="cv-ed-exporting-bar"><span style={{ width: `${shown}%` }} /></span>
+        <span className="cv-ed-exporting-step">{step || t('editor.export.working')}</span>
+      </div>
+    </div>
+  )
+}

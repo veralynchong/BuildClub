@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Client, Format, SavedIdea, Shot, Video } from '../types'
 import { useApp, useManagerName } from '../lib/appContext'
 import { compareOf, compact, platformName } from '../lib/metrics'
@@ -82,8 +82,15 @@ export function PlanScreen(p: Props) {
     )
 
   // "Plan video" opens the planning board; sending for approval happens there.
+  // "Plan video" sits where Find ideas' "Open plan" button was, so a second click on that button (the page change
+  // can feel slow) would land here and open the board. Clicks in the first second after the page opens are ignored.
+  const [settled, setSettled] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(true), 1000)
+    return () => window.clearTimeout(timer)
+  }, [])
   const sendButton = p.onOpenBoard ? (
-    <button className="btn btn-primary" disabled={shots.length === 0} onClick={p.onOpenBoard}>
+    <button className="btn btn-primary" disabled={shots.length === 0} onClick={() => { if (settled) p.onOpenBoard?.() }}>
       {t('plan.common.planVideo')}
     </button>
   ) : null

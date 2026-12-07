@@ -171,7 +171,7 @@ def password_ok(header: str) -> bool:
 # page and the approver's /review/<token> page can load), health, the landing-page stats, signing
 # in, and the approver's own API. Everything else under /api needs one. Matching is exact, or on
 # the "/api/review/" prefix with its trailing slash, so "/api/reviewX" is not let through.
-PUBLIC_API = ("/api/health", "/api/stats", "/api/auth/login", "/api/auth/config",
+PUBLIC_API = ("/api/health", "/api/demo/stamp", "/api/stats", "/api/auth/login", "/api/auth/config",
               "/api/auth/google/start", "/api/auth/google/callback")
 PUBLIC_API_PREFIX = ("/api/review/",)
 
@@ -899,6 +899,90 @@ def put_research(research: Research, response: Response, if_match: Optional[str]
     return research
 
 
+# Demo rehearsal reset (7 Dec 2026): `python backend/server.py demo-reset` (bin/demo-reset.sh) takes the listed
+# videos back out of one client's Research and Plans, so the whole flow (search, Save, plan, approve, storyboard)
+# can be practised again. Frames, takes and edit projects are kept: they belong to the plan id (client + video), so
+# re-planning the same video finds them. It stamps demo:resetAt; the page compares that with its own copy on load and
+# when the tab comes back, and clears its stored copies when they differ (src/lib/demoReset.ts).
+# Off unless state/demo-reset.json exists next to the real data.db: {"client": "...", "videos": ["tt-..."]}.
+DEMO_RESET_KEY = "demo:resetAt"
+
+
+def demo_reset_config():
+    f = DB_PATH.resolve().parent / "demo-reset.json"
+    return json.loads(f.read_text()) if f.exists() else None
+
+
+def demo_reset() -> bool:
+    """False when the reset is off on this server. Signing out runs it too (auth_logout)."""
+    cfg = demo_reset_config()
+    if not cfg:
+        return False
+    # One rolling copy from just before the latest reset, so practice runs never push out the daily backups.
+    with contextlib.closing(sqlite3.connect(DB_PATH)) as src, contextlib.closing(sqlite3.connect(DB_PATH.resolve().parent / "demo-reset-before.db")) as dst:
+        src.backup(dst)
+    client, videos = cfg["client"], set(cfg["videos"])
+    gone = lambda x: x.get("clientId") == client and x.get("videoId") in videos
+    with share.ideas_lock:
+        ideas = load("ideas") or []
+        with db() as conn:
+            conn.execute("INSERT OR REPLACE INTO store (key, value) VALUES (?, ?)", ("ideas", json.dumps([i for i in ideas if not gone(i)])))
+        share.bump_ideas_rev(db, load)
+    with research_lock:
+        research = load("research") or {}
+        research["entries"] = [e for e in research.get("entries", []) if not gone(e)]
+        rev = research_rev()
+        with db() as conn:
+            conn.execute("INSERT OR REPLACE INTO store (key, value) VALUES (?, ?)", ("research", json.dumps(research)))
+            conn.execute("INSERT OR REPLACE INTO store (key, value) VALUES (?, ?)", (RESEARCH_REV_KEY, json.dumps(rev + 1)))
+    for s in cfg.get("staged", []):  # hide the rehearsed frames again and show the frame each card started with
+        with db() as conn:
+            row = conn.execute("SELECT node_id FROM generations WHERE id = ? AND idea_id = ?", (s["gen"], s["plan"])).fetchone()
+        if row:
+            set_staged_frame(s["plan"], row[0], s["gen"], "staged", s["start"])
+    with db() as conn:
+        conn.execute("INSERT OR REPLACE INTO store (key, value) VALUES (?, ?)", (DEMO_RESET_KEY, json.dumps(int(time.time() * 1000))))
+    print(f"Demo reset: {client} is back to before {', '.join(sorted(videos))} was saved. Reload the page.")
+    return True
+
+
+def demo_staged_edit(idea_id: str, shot: int) -> Optional[dict]:
+    """The rehearsed "Ask to change shot" answer, or None. demo-reset.json's "staged" lists frames made before the demo
+    and kept hidden (status 'staged'); asking to change that shot waits like a model would, shows the frame and returns
+    the shot's new fields. Each one answers once per reset; after that the shot is edited as usual."""
+    cfg = demo_reset_config() or {}
+    s = next((x for x in cfg.get("staged", []) if x["plan"] == idea_id and x["shot"] == shot), None)
+    if s is None:
+        return None
+    with db() as conn:
+        row = conn.execute("SELECT node_id FROM generations WHERE id = ? AND idea_id = ? AND status = 'staged'", (s["gen"], idea_id)).fetchone()
+    if row is None:
+        return None
+    time.sleep(float(cfg.get("stagedWait", 2.5)))
+    set_staged_frame(idea_id, row[0], s["gen"], "done")
+    return s["fields"]
+
+
+def set_staged_frame(idea_id: str, node_id: str, gen_id: str, status: str, show: Optional[str] = None) -> None:
+    """Moves a staged frame to `status` and shows `show` (default: that frame) in its storyboard card."""
+    now = int(time.time() * 1000)
+    with db() as conn:
+        conn.execute("UPDATE generations SET status = ?, finished_at = ? WHERE id = ?", (status, now, gen_id))
+        found = conn.execute("SELECT doc FROM canvases WHERE idea_id = ?", (idea_id,)).fetchone()
+        if found:
+            doc = json.loads(found[0])
+            for n in doc.get("nodes", []):
+                if n.get("id") == node_id:
+                    n.setdefault("data", {})["selected"] = show or gen_id
+            conn.execute("UPDATE canvases SET doc = ?, version = version + 1, updated_at = ? WHERE idea_id = ?",
+                         (json.dumps(doc), now, idea_id))
+
+
+@app.get("/api/demo/stamp")
+def demo_stamp():
+    return {"resetAt": load(DEMO_RESET_KEY) if demo_reset_config() else None}
+
+
 # Each client's last "Trending now" check, keyed by client id.
 @app.get("/api/pulses", response_model=Optional[dict[str, Pulse]])
 def get_pulses():
@@ -940,6 +1024,7 @@ def auth_logout(request: Request):
     with contextlib.closing(db()) as conn:
         auth.end_session(conn, request.cookies.get(auth.COOKIE))
         conn.commit()
+    demo_reset()  # team instance only: each rehearsal starts from the same place after signing out
     response = Response(status_code=204)
     response.delete_cookie(auth.COOKIE, path="/")
     return response
@@ -977,7 +1062,7 @@ def storyboard_refund(wallet: str, usd: float) -> None:
     gen_refund("image", usd)
 
 
-app.include_router(storyboard.make_router(load, lambda: MEDIA_DIR, storyboard_budget, storyboard_refund))
+app.include_router(storyboard.make_router(load, lambda: MEDIA_DIR, storyboard_budget, storyboard_refund, demo_staged_edit))
 app.include_router(shotlist.make_router(storyboard_budget))
 app.include_router(agent.make_router(load, storyboard_budget, db))
 app.include_router(renders.make_router(db, load, lambda: MEDIA_DIR))
@@ -1473,6 +1558,9 @@ if __name__ == "__main__":
         refetch(sys.argv[2], *sys.argv[3:])
     elif len(sys.argv) == 2 and sys.argv[1] == "localize-pins":
         localize_pins()
+    elif sys.argv[1:] == ["demo-reset"]:
+        if not demo_reset():
+            sys.exit("Demo reset is off here: no demo-reset.json next to data.db.")
     elif len(sys.argv) >= 2 and sys.argv[1] == "add-user":
         add_user(sys.argv[2:])
     else:

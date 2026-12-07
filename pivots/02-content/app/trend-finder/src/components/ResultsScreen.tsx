@@ -32,6 +32,8 @@ export type Chip =
   | { kind: 'source' }
 
 interface Props {
+  // Demo pacing: the video covers come in row by row, as if they were loading.
+  paced?: boolean
   initialFilters?: ResultFilters
   recommendedVideoId?: string
   onVisibleResults?: (ids: readonly string[]) => void
@@ -92,7 +94,7 @@ interface Props {
   suggestFor: (text: string, past: string[]) => TypeAheadItem[]
 }
 
-const ALL_VIDEOS_STEP = 8
+const ALL_VIDEOS_STEP = 16
 const SORT_OPTIONS: Sort[] = ['outlier', 'views', 'ratio', 'fastest', 'newest']
 
 export function ResultsScreen(p: Props) {
@@ -116,6 +118,16 @@ export function ResultsScreen(p: Props) {
   const activeTrend = p.trends.find((tr) => tr.format.id === p.formatFilter)
   // All videos shows 8 at a time; each "View more videos" click shows 8 more (1 Dec 2026).
   const [allCount, setAllCount] = useState(ALL_VIDEOS_STEP)
+  // Demo pacing: the covers start loading once the grid scrolls into view, so the presenter sees them come in.
+  const gridRef = useRef<HTMLDivElement>(null)
+  const [gridSeen, setGridSeen] = useState(false)
+  useEffect(() => {
+    const el = gridRef.current
+    if (!p.paced || !el) return
+    const seen = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setGridSeen(true); seen.disconnect() } }, { threshold: 0.05 })
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [p.paced])
   const [draft, setDraft] = useState(p.interp.text)
   const [helpOpen, setHelpOpen] = useState(false)
   // Only show "Saved. You'll find it in Research." right after the Save button is pressed here, not for ideas saved earlier.
@@ -129,12 +141,13 @@ export function ResultsScreen(p: Props) {
     searchInputId: 'toolbar-keyword',
   })
   // Best to copy: the top-scoring video whose format several accounts are using (early or rising),
-  // that isn't already sent or approved and that this client can film. Falls back to the top score.
+  // that isn't waiting for approval and that this client can film. Falls back to the top score.
   const trendOf = (v: Video) => p.trends.find((tr) => tr.format.id === v.formatId)
   const ranked = [...shown].sort((a, b) => outlierScore(b) - outlierScore(a) || b.views - a.views)
   const open = ranked.filter((v) => {
     const s = p.ideaStatus.get(v.id)
-    return s !== 'waiting' && s !== 'approved' && !p.blockedFormatIds.has(v.formatId)
+    // Approved videos stay eligible (7 Dec 2026 demo): the top pick links straight to its plan.
+    return s !== 'waiting' && !p.blockedFormatIds.has(v.formatId)
   })
   const proven = open.filter((v) => ['early', 'rising'].includes(trendOf(v)?.stage ?? ''))
   const best = shown.find((video) => video.id === p.recommendedVideoId) ?? proven[0] ?? open[0] ?? ranked[0]
@@ -313,10 +326,11 @@ export function ResultsScreen(p: Props) {
                 <ShortcutsHint open={helpOpen} setOpen={setHelpOpen} />
               </div>
             </div>
-            <div className="grid">
-              {shown.slice(0, allCount).map((v) => (
+            <div ref={gridRef} className={`grid${p.paced ? ' is-paced' : ''}${gridSeen ? ' is-in' : ''}`}>
+              {shown.slice(0, allCount).map((v, i) => (
                 <VideoTile
                   key={v.id}
+                  row={p.paced ? Math.floor(i / 4) % 4 : undefined}
                   video={v}
                   onOpen={() => p.onOpen(v.id)}
                   onToggleSave={() => p.onToggleSave(v.id)}

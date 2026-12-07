@@ -1025,3 +1025,6 @@
 /* View switch sizes as the reference build (1 Dec 2026), sizes only: "View" 11px, Sheet / Video 13px. */
 :root[data-ui="altitude"] .research .rs-layout .rs-view-label { font-size: var(--text-2xs); }
 :root[data-ui="altitude"] .research .rs-layout select { font-size: var(--text-sm); }
+
+/* Long TikTok captions (whole recipes) made the sheet a wall of text: two lines, full caption on hover (7 Dec 2026). */
+:root[data-ui="altitude"] .research .rs-sheet .rs-s-text.rs-s-titletext { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

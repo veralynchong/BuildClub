@@ -18,6 +18,7 @@ import { ReadingOverlay } from './components/ReadingOverlay'
 import { BreakdownPanel } from './components/BreakdownPanel'
 import { COHORT_PLATFORMS, cohortsByPattern, cohortsByVideo, fillBaseline } from './lib/evidence'
 import { PlanScreen } from './components/PlanScreen'
+import { paced, wait } from './lib/demoPace'
 import { fillShotIds } from './lib/storyboard'
 import { Sidebar } from './components/Sidebar'
 import type { View } from './components/Sidebar'
@@ -811,6 +812,16 @@ export default function App() {
       const started = Date.now()
       const res = await searchAll(q, platforms)
       if (guidedRuntime) await new Promise((resolve) => window.setTimeout(resolve, Math.max(0, 1800 - (Date.now() - started))))
+      // Demo client: the saved results take about as long as a live search, one step at a time (lib/demoPace.ts).
+      if (!guidedRuntime && paced(client.id)) {
+        const where = platforms.map((p) => platformName[p]).join(', ')
+        const steps = [`Searching ${where} for “${q}”`, `Found ${res.videos.length} videos`, 'Comparing each video to its account’s usual views', 'Ranking the best to copy']
+        for (const step of steps) {
+          if (seq !== searchSeq.current) return
+          setSearching((s) => (s ? { ...s, step } : s))
+          await wait(2000)
+        }
+      }
       // A newer search has started since; its results win.
       if (seq !== searchSeq.current) return
       // Every platform failed: nothing to show, so it is an error.
@@ -1317,6 +1328,8 @@ export default function App() {
     if (!idea) return
     const formatShots = idea.shots ?? format?.shotList ?? []
     if (!idea.shots) setIdeas((prev) => prev.map((i) => (i.id === idea.id ? { ...i, shots: fillShotIds(formatShots) } : i)))
+    // A plan picked from Research before its AI breakdown has no shots: ask for it now; the grid waits for them.
+    if (!idea.shots?.length) breakDown(idea.videoId)
     const v = videoById.get(idea.videoId)
     setPlanFrom(view)
     setPlanIdeaId(ideaId)
@@ -1325,6 +1338,19 @@ export default function App() {
     // The editor flag flips with the view, so an open canvas never remounts as the node canvas first.
     withScreenTransition(() => { setCanvasEditor(false); setViewRaw('storyboard') })
   }
+
+  // Find ideas opens with an empty box: the last search stays behind "Back to your results" (7 Dec 2026 demo).
+  useEffect(() => {
+    if (view === 'search' && !guidedRuntime) setQuery((q) => (q.keyword ? { ...q, keyword: '' } : q))
+  }, [view, guidedRuntime])
+
+  // The storyboard opened with no shots picks them up once the breakdown adds them to the plan.
+  useEffect(() => {
+    if (view !== 'storyboard' || canvasContext?.resource.kind !== 'legacy-plan' || canvasContext.shots.length) return
+    const id = canvasContext.resource.id
+    const shots = ideas.find((i) => i.id === id)?.shots
+    if (shots?.length) setCanvasContext((ctx) => (ctx?.resource.id === id ? { ...ctx, shots } : ctx))
+  }, [view, ideas, canvasContext])
 
   // The Plans board's "Make the video": the plan's canvas, with the editor already open.
   const makeVideo = (ideaId: string) => {
@@ -2029,6 +2055,7 @@ export default function App() {
 
           {inClient && view === 'results' && !cardSearch && (
             <ResultsScreen
+              paced={paced(client.id)}
               guidedSave={guidedRuntime ? { saved: guideReferenceSaved, onSave: askGuideSave } : undefined}
               recommendedVideoId={guidedRuntime ? GUIDED_IDS.videoId : undefined}
               initialFilters={guidedRuntime ? { ...DEFAULT_FILTERS, viewsMin: 0, followersMax: 0 } : undefined}

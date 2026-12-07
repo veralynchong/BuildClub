@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CanvasContext } from '../../lib/canvas/resource'
 import type { Budget, CanvasState, GenModel } from '../../lib/canvas/types'
-import { getBudget, getCanvas, getModels } from '../../lib/canvas/api'
+import { getBudget, getCanvas, getModels, NoShots } from '../../lib/canvas/api'
 import { priceLabel, priceOf } from '../../lib/canvas/graph'
 import { gridCells, gridGate, modelFor, patchShot, type GridCell } from '../../lib/shotGrid'
 import type { Shot } from '../../types'
@@ -9,6 +9,8 @@ import { ff } from '../../lib/strings/freeform'
 import { t } from '../../lib/i18n'
 import { GridCard } from './GridCard'
 import { askShotEdit } from '../../lib/shotPrompt'
+import { applyLegacyFrames } from '../../lib/canvas/legacy'
+import { firstStoryboardVisit, paced } from '../../lib/demoPace'
 import { RefinePopover } from './RefinePopover'
 import { useGridActions } from './useGridActions'
 import '../../styles/storyboard-grid.css'
@@ -47,15 +49,33 @@ export default function StoryboardScreen({ context, onShotsChange, onOpenCanvas,
 
   useEffect(() => {
     let cancelled = false
+    let retry: ReturnType<typeof setTimeout> | undefined
     setState(null)
     setError('')
     // Models and budget only feed the price label and budget line, so their failure never blocks the grid.
     Promise.all([getCanvas(resource), getModels().catch(() => []), getBudget().catch(() => null)]).then(
       ([s, m, b]) => { if (!cancelled) { setState(s); setModels(m); setBudget(b) } },
-      (e) => { if (!cancelled) setError(String(e.message)) },
+      (e) => {
+        if (cancelled) return
+        // No shots yet: the AI breakdown is making them (about a minute). Say so and try again until they are saved.
+        if (e instanceof NoShots) {
+          setError(t('shell.breakdown.progress', { step: t('shell.breakdown.waiting') }))
+          retry = setTimeout(() => setAttempt((a) => a + 1), 4000)
+        } else setError(String(e.message))
+      },
     )
-    return () => { cancelled = true }
+    return () => { cancelled = true; clearTimeout(retry) }
   }, [resource, attempt])
+
+  // Demo client, first visit: the frames come in one by one as if they were being made (lib/demoPace.ts).
+  const [playedIn, setPlayedIn] = useState(Infinity)
+  const loaded = !!state
+  useEffect(() => {
+    if (!loaded || resource.kind !== 'legacy-plan' || !paced(context.clientId) || !firstStoryboardVisit(resource.id)) return
+    setPlayedIn(0)
+    const timer = window.setInterval(() => setPlayedIn((n) => n + 1), 1000)
+    return () => { window.clearInterval(timer); setPlayedIn(Infinity) }
+  }, [loaded, resource, context.clientId])
 
   const actions = useGridActions({ resource, state, setState, shots: context.shots, onShotsChange, setBudget })
   const cells = useMemo(() => (state ? gridCells(state.doc, context.shots, state.generations) : []), [state, context.shots])
@@ -103,13 +123,18 @@ export default function StoryboardScreen({ context, onShotsChange, onOpenCanvas,
   const ask = async (index: number, prompt: string) => {
     if (!ideaId) throw new Error(t('grid.ask.unavailable'))
     const old = context.shots[index]
-    const fields = await askShotEdit(ideaId, index, prompt, old)
+    const { frame, ...fields } = await askShotEdit(ideaId, index, prompt, old)
     const next = { ...old, ...fields }
     setVersions((v) => {
       const list = v[index] ? v[index].list.slice(0, v[index].at + 1) : [old]
       return { ...v, [index]: { list: [...list, next], at: list.length } }
     })
-    onShotsChange(context.shots.map((s, i) => (i === index ? next : s)))
+    const shots = context.shots.map((s, i) => (i === index ? next : s))
+    if (!frame) return onShotsChange(shots)
+    // The answer came with a new frame: show it, and keep the plan's frame images in step.
+    const fresh = await getCanvas(resource)
+    setState(fresh)
+    onShotsChange(applyLegacyFrames(fresh.doc, shots, fresh.generations))
   }
   const stepVersion = (index: number, dir: -1 | 1) => {
     const v = versions[index]
@@ -134,8 +159,9 @@ export default function StoryboardScreen({ context, onShotsChange, onOpenCanvas,
       {/* The approve bar and the Storyboard / Shot list switch were removed (1 Dec 2026): the page is the grid only. */}
       {actions.note && <p className="sg-note" role="alert">{actions.note} <button className="btn btn-ghost btn-sm" onClick={actions.clearNote}>{t('grid.close')}</button></p>}
         <div className="sg-grid" style={{ ['--n' as string]: COLS }}>
-          {cells.map((cell) => (
+          {cells.map((cell, at) => (
             <GridCard
+              makingIn={at >= playedIn}
               key={cell.shot.id ?? cell.index}
               cell={cell}
               referenceCover={referenceCover}

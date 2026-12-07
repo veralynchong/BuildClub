@@ -1,3 +1,4 @@
+import { applyDemoReset } from './demoReset'
 // Sign-in with the API's session cookie (HttpOnly, so this code never sees it). Same-origin
 // requests send it on their own, in dev through the Vite proxy as well.
 export interface Account {
@@ -49,4 +50,6 @@ export async function logout(): Promise<void> {
   } catch {
     // Offline: the cookie is cleared by the next successful sign-out; the screen still moves on.
   }
+  // On the team instance signing out also resets the demo client; reload with cleared copies (lib/demoReset).
+  await applyDemoReset()
 }
