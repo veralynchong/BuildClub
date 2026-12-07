@@ -2055,6 +2055,7 @@ export default function App() {
 
           {inClient && view === 'results' && !cardSearch && (
             <ResultsScreen
+              paced={paced(client.id)}
               guidedSave={guidedRuntime ? { saved: guideReferenceSaved, onSave: askGuideSave } : undefined}
               recommendedVideoId={guidedRuntime ? GUIDED_IDS.videoId : undefined}
               initialFilters={guidedRuntime ? { ...DEFAULT_FILTERS, viewsMin: 0, followersMax: 0 } : undefined}

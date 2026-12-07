@@ -6,6 +6,8 @@ import { Thumb } from './Thumb'
 import { videoDisplayTitle } from '../lib/videoTitle'
 
 interface Props {
+  // Its row in a paced grid (demo pacing): covers come in row by row.
+  row?: number
   video: Video
   onOpen: () => void
   // Saves the video to the client's Research, or takes it off again.
@@ -22,7 +24,7 @@ interface Props {
 
 // One video in the results grid. Under the cover, only four things: the title, the account, followers → views
 // (laid out like the Best to copy card), and a link to the video itself.
-export function VideoTile({ video, onOpen, onToggleSave, inResearch, followersLoading, where, isNew }: Props) {
+export function VideoTile({ video, onOpen, onToggleSave, inResearch, followersLoading, where, isNew, row }: Props) {
   // The button pops only when it's clicked, not when a tile shows up already saved.
   const [pop, setPop] = useState(false)
   const saved = Boolean(inResearch)
@@ -33,7 +35,7 @@ export function VideoTile({ video, onOpen, onToggleSave, inResearch, followersLo
   const fromNum = followersLoading && !followers ? '…' : base > 0 ? compact(base) : '–'
   const fromCap = followers || followersLoading ? t('find.res.cmpFollowers') : t('find.res.cmpUsual')
   return (
-    <article className="tile">
+    <article className="tile" style={row === undefined ? undefined : { ['--row' as string]: row }}>
       <button className="tile-main" data-video-id={video.id} onClick={onOpen} aria-label={t('find.tile.openAria', { hook: video.hook, handle: video.handle })}>
         <span className="fd-cover">
           <Thumb video={video} preview />

@@ -508,3 +508,10 @@
 :root[data-ui="altitude"] .tile-cmp .cmp-from { font-size: var(--text-body); }
 :root[data-ui="altitude"] .tile-cmp .cmp-to { font-size: var(--text-2xl); }
 :root[data-ui="altitude"] .tile-cmp .cmp-arrow { font-size: var(--text-ms); }
+
+/* Demo pacing (7 Dec 2026, lib/demoPace.ts): each cover shimmers, then the grid comes in row by row. */
+.grid.is-paced .tile .fd-cover { background: linear-gradient(100deg, #e9ebf1 40%, #f6f7fa 50%, #e9ebf1 60%) 0 0 / 200% 100%; animation: tile-shimmer 1.1s linear infinite; }
+.grid.is-paced .tile .fd-cover > *, .grid.is-paced .tile .tile-body, .grid.is-paced .tile .tile-foot { opacity: 0; }
+.grid.is-paced.is-in .tile .fd-cover > *, .grid.is-paced.is-in .tile .tile-body, .grid.is-paced.is-in .tile .tile-foot { animation: tile-in 0.45s ease forwards; animation-delay: calc(0.6s + var(--row, 0) * 0.8s); }
+@keyframes tile-shimmer { to { background-position: -200% 0; } }
+@keyframes tile-in { to { opacity: 1; } }
