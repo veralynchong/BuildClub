@@ -899,6 +899,39 @@ def put_research(research: Research, response: Response, if_match: Optional[str]
     return research
 
 
+# Demo rehearsal reset (7 Dec 2026): opening /api/demo/reset takes the listed videos back out of one client's Research
+# and Plans, so the whole flow (search, Save, plan, approve, storyboard) can be practised again. Frames, takes and
+# edit projects are kept: they belong to the plan id (client + video), so re-planning the same video finds them.
+# Off unless state/demo-reset.json exists next to the real data.db: {"client": "...", "videos": ["tt-..."]}.
+def demo_reset_config():
+    f = DB_PATH.resolve().parent / "demo-reset.json"
+    return json.loads(f.read_text()) if f.exists() else None
+
+
+@app.get("/api/demo/reset", response_class=HTMLResponse)
+def demo_reset():
+    cfg = demo_reset_config()
+    if not cfg:
+        return error(404, "Not found.")
+    client, videos = cfg["client"], set(cfg["videos"])
+    gone = lambda x: x.get("clientId") == client and x.get("videoId") in videos
+    with share.ideas_lock:
+        ideas = load("ideas") or []
+        with db() as conn:
+            conn.execute("INSERT OR REPLACE INTO store (key, value) VALUES (?, ?)", ("ideas", json.dumps([i for i in ideas if not gone(i)])))
+        share.bump_ideas_rev(db, load)
+    with research_lock:
+        research = load("research") or {}
+        research["entries"] = [e for e in research.get("entries", []) if not gone(e)]
+        rev = research_rev()
+        with db() as conn:
+            conn.execute("INSERT OR REPLACE INTO store (key, value) VALUES (?, ?)", ("research", json.dumps(research)))
+            conn.execute("INSERT OR REPLACE INTO store (key, value) VALUES (?, ?)", (RESEARCH_REV_KEY, json.dumps(rev + 1)))
+    # The browser's own copies go too, so the next load reads the server's.
+    return HTMLResponse("<!doctype html><meta charset=utf-8><title>Reset</title><p>Demo reset. Opening Remake…</p>"
+                        "<script>localStorage.clear();sessionStorage.clear();setTimeout(()=>location.replace('/'),600)</script>")
+
+
 # Each client's last "Trending now" check, keyed by client id.
 @app.get("/api/pulses", response_model=Optional[dict[str, Pulse]])
 def get_pulses():
