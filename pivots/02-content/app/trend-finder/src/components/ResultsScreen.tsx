@@ -129,12 +129,13 @@ export function ResultsScreen(p: Props) {
     searchInputId: 'toolbar-keyword',
   })
   // Best to copy: the top-scoring video whose format several accounts are using (early or rising),
-  // that isn't already sent or approved and that this client can film. Falls back to the top score.
+  // that isn't waiting for approval and that this client can film. Falls back to the top score.
   const trendOf = (v: Video) => p.trends.find((tr) => tr.format.id === v.formatId)
   const ranked = [...shown].sort((a, b) => outlierScore(b) - outlierScore(a) || b.views - a.views)
   const open = ranked.filter((v) => {
     const s = p.ideaStatus.get(v.id)
-    return s !== 'waiting' && s !== 'approved' && !p.blockedFormatIds.has(v.formatId)
+    // Approved videos stay eligible (7 Dec 2026 demo): the top pick links straight to its plan.
+    return s !== 'waiting' && !p.blockedFormatIds.has(v.formatId)
   })
   const proven = open.filter((v) => ['early', 'rising'].includes(trendOf(v)?.stage ?? ''))
   const best = shown.find((video) => video.id === p.recommendedVideoId) ?? proven[0] ?? open[0] ?? ranked[0]
