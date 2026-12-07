@@ -10,6 +10,7 @@ import { t } from '../../lib/i18n'
 import { GridCard } from './GridCard'
 import { askShotEdit } from '../../lib/shotPrompt'
 import { applyLegacyFrames } from '../../lib/canvas/legacy'
+import { firstStoryboardVisit, paced } from '../../lib/demoPace'
 import { RefinePopover } from './RefinePopover'
 import { useGridActions } from './useGridActions'
 import '../../styles/storyboard-grid.css'
@@ -65,6 +66,16 @@ export default function StoryboardScreen({ context, onShotsChange, onOpenCanvas,
     )
     return () => { cancelled = true; clearTimeout(retry) }
   }, [resource, attempt])
+
+  // Demo client, first visit: the frames come in one by one as if they were being made (lib/demoPace.ts).
+  const [playedIn, setPlayedIn] = useState(Infinity)
+  const loaded = !!state
+  useEffect(() => {
+    if (!loaded || resource.kind !== 'legacy-plan' || !paced(context.clientId) || !firstStoryboardVisit(resource.id)) return
+    setPlayedIn(0)
+    const timer = window.setInterval(() => setPlayedIn((n) => n + 1), 1000)
+    return () => { window.clearInterval(timer); setPlayedIn(Infinity) }
+  }, [loaded, resource, context.clientId])
 
   const actions = useGridActions({ resource, state, setState, shots: context.shots, onShotsChange, setBudget })
   const cells = useMemo(() => (state ? gridCells(state.doc, context.shots, state.generations) : []), [state, context.shots])
@@ -148,8 +159,9 @@ export default function StoryboardScreen({ context, onShotsChange, onOpenCanvas,
       {/* The approve bar and the Storyboard / Shot list switch were removed (1 Dec 2026): the page is the grid only. */}
       {actions.note && <p className="sg-note" role="alert">{actions.note} <button className="btn btn-ghost btn-sm" onClick={actions.clearNote}>{t('grid.close')}</button></p>}
         <div className="sg-grid" style={{ ['--n' as string]: COLS }}>
-          {cells.map((cell) => (
+          {cells.map((cell, at) => (
             <GridCard
+              makingIn={at >= playedIn}
               key={cell.shot.id ?? cell.index}
               cell={cell}
               referenceCover={referenceCover}

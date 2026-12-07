@@ -5,6 +5,8 @@ import { t } from '../../lib/i18n'
 import { ShotPrompt } from './ShotPrompt'
 
 export interface GridCardProps {
+  // Demo pacing: this frame is still "being made" (the storyboard plays its frames in one by one).
+  makingIn?: boolean
   cell: GridCell
   referenceCover?: string
   // The plan's id, to fetch the reference video's frame at this shot's time (falls back to the cover).
@@ -23,10 +25,15 @@ export interface GridCardProps {
   onShotStep: (dir: -1 | 1) => void
 }
 
-export function GridCard({ cell, referenceCover, ideaId, selected, readOnly, price, busy, onSelect, onRefine, onRegenerate, onStep, onAsk, shotVersion, onShotStep }: GridCardProps) {
+export function GridCard({ makingIn = false, cell, referenceCover, ideaId, selected, readOnly, price, busy, onSelect, onRefine, onRegenerate, onStep, onAsk, shotVersion, onShotStep }: GridCardProps) {
   // A typed change is being answered; it may bring a new frame (the demo's rehearsed edit), so the frame says so too.
-  const [asking, setAsking] = useState(false)
-  const ask = async (prompt: string) => { setAsking(true); try { await onAsk(prompt) } finally { setAsking(false) } }
+  // After a moment the label moves on from reading the request to making the frame, as a live edit does.
+  const [asking, setAsking] = useState<'reading' | 'making' | null>(null)
+  const ask = async (prompt: string) => {
+    setAsking('reading')
+    const timer = window.setTimeout(() => setAsking((a) => (a ? 'making' : a)), 1500)
+    try { await onAsk(prompt) } finally { window.clearTimeout(timer); setAsking(null) }
+  }
   const { shot, index, versions, shown, pending, failed, changed } = cell
   const done = versions.filter((v) => v.status === 'done')
   const at = shown ? done.findIndex((v) => v.id === shown.id) + 1 : 0
@@ -44,7 +51,7 @@ export function GridCard({ cell, referenceCover, ideaId, selected, readOnly, pri
   return (
     <div className={`sg-card${selected ? ' sg-sel' : ''}`}>
       <div className="sg-frame" onClick={onSelect}>
-        {shown?.url ? <img src={shown.url} alt="" loading="lazy" /> : (
+        {makingIn ? <span className="sg-empty">{t('grid.generating')}</span> : shown?.url ? <img src={shown.url} alt="" loading="lazy" /> : (
           <>
             {reference && <img className="sg-ref" src={reference} alt="" loading="lazy" onError={() => setFrameFailed(true)} />}
             <span className="sg-empty">{reference ? t('grid.noFrameRef') : t('grid.noFrame')}</span>
@@ -52,7 +59,7 @@ export function GridCard({ cell, referenceCover, ideaId, selected, readOnly, pri
         )}
         <span className="sg-badge sg-n">{index + 1}</span>
         <span className="sg-badge sg-t">{shot.time}</span>
-        {asking && !pending ? <span className="sg-status">{t('grid.ask.busy')}</span>
+        {asking && !pending ? <span className="sg-status">{asking === 'making' ? t('grid.generating') : t('grid.ask.busy')}</span>
           : pending && wait ? <span className="sg-status">{t('grid.generatingFor', { s: wait.sec })}{wait.slow && <small>{t('grid.generatingSlow')}</small>}</span>
           : failed ? <span className="sg-status sg-warn">{failed.error || t('grid.failed')}</span>
           : changed ? <span className="sg-status sg-warn">{t('grid.changed')}</span> : null}

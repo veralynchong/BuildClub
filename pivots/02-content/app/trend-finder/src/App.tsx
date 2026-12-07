@@ -18,6 +18,7 @@ import { ReadingOverlay } from './components/ReadingOverlay'
 import { BreakdownPanel } from './components/BreakdownPanel'
 import { COHORT_PLATFORMS, cohortsByPattern, cohortsByVideo, fillBaseline } from './lib/evidence'
 import { PlanScreen } from './components/PlanScreen'
+import { paced, wait } from './lib/demoPace'
 import { fillShotIds } from './lib/storyboard'
 import { Sidebar } from './components/Sidebar'
 import type { View } from './components/Sidebar'
@@ -811,6 +812,16 @@ export default function App() {
       const started = Date.now()
       const res = await searchAll(q, platforms)
       if (guidedRuntime) await new Promise((resolve) => window.setTimeout(resolve, Math.max(0, 1800 - (Date.now() - started))))
+      // Demo client: the saved results take about as long as a live search, one step at a time (lib/demoPace.ts).
+      if (!guidedRuntime && paced(client.id)) {
+        const where = platforms.map((p) => platformName[p]).join(', ')
+        const steps = [`Searching ${where} for “${q}”`, `Found ${res.videos.length} videos`, 'Comparing each video to its account’s usual views', 'Ranking the best to copy']
+        for (const step of steps) {
+          if (seq !== searchSeq.current) return
+          setSearching((s) => (s ? { ...s, step } : s))
+          await wait(2000)
+        }
+      }
       // A newer search has started since; its results win.
       if (seq !== searchSeq.current) return
       // Every platform failed: nothing to show, so it is an error.
