@@ -171,7 +171,7 @@ def password_ok(header: str) -> bool:
 # page and the approver's /review/<token> page can load), health, the landing-page stats, signing
 # in, and the approver's own API. Everything else under /api needs one. Matching is exact, or on
 # the "/api/review/" prefix with its trailing slash, so "/api/reviewX" is not let through.
-PUBLIC_API = ("/api/health", "/api/stats", "/api/auth/login", "/api/auth/config",
+PUBLIC_API = ("/api/health", "/api/demo/stamp", "/api/stats", "/api/auth/login", "/api/auth/config",
               "/api/auth/google/start", "/api/auth/google/callback")
 PUBLIC_API_PREFIX = ("/api/review/",)
 
@@ -913,10 +913,14 @@ def demo_reset_config():
     return json.loads(f.read_text()) if f.exists() else None
 
 
-def demo_reset() -> None:
+def demo_reset() -> bool:
+    """False when the reset is off on this server. Signing out runs it too (auth_logout)."""
     cfg = demo_reset_config()
     if not cfg:
-        sys.exit("Demo reset is off here: no demo-reset.json next to data.db.")
+        return False
+    # One rolling copy from just before the latest reset, so practice runs never push out the daily backups.
+    with contextlib.closing(sqlite3.connect(DB_PATH)) as src, contextlib.closing(sqlite3.connect(DB_PATH.resolve().parent / "demo-reset-before.db")) as dst:
+        src.backup(dst)
     client, videos = cfg["client"], set(cfg["videos"])
     gone = lambda x: x.get("clientId") == client and x.get("videoId") in videos
     with share.ideas_lock:
@@ -934,6 +938,7 @@ def demo_reset() -> None:
     with db() as conn:
         conn.execute("INSERT OR REPLACE INTO store (key, value) VALUES (?, ?)", (DEMO_RESET_KEY, json.dumps(int(time.time() * 1000))))
     print(f"Demo reset: {client} is back to before {', '.join(sorted(videos))} was saved. Reload the page.")
+    return True
 
 
 @app.get("/api/demo/stamp")
@@ -982,6 +987,7 @@ def auth_logout(request: Request):
     with contextlib.closing(db()) as conn:
         auth.end_session(conn, request.cookies.get(auth.COOKIE))
         conn.commit()
+    demo_reset()  # team instance only: each rehearsal starts from the same place after signing out
     response = Response(status_code=204)
     response.delete_cookie(auth.COOKIE, path="/")
     return response
@@ -1516,7 +1522,8 @@ if __name__ == "__main__":
     elif len(sys.argv) == 2 and sys.argv[1] == "localize-pins":
         localize_pins()
     elif sys.argv[1:] == ["demo-reset"]:
-        demo_reset()
+        if not demo_reset():
+            sys.exit("Demo reset is off here: no demo-reset.json next to data.db.")
     elif len(sys.argv) >= 2 and sys.argv[1] == "add-user":
         add_user(sys.argv[2:])
     else:
