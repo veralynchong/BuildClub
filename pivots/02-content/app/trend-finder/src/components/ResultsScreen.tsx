@@ -92,7 +92,7 @@ interface Props {
   suggestFor: (text: string, past: string[]) => TypeAheadItem[]
 }
 
-const ALL_VIDEOS_STEP = 8
+const ALL_VIDEOS_STEP = 12
 const SORT_OPTIONS: Sort[] = ['outlier', 'views', 'ratio', 'fastest', 'newest']
 
 export function ResultsScreen(p: Props) {
