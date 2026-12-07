@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CanvasContext } from '../../lib/canvas/resource'
 import type { Budget, CanvasState, GenModel } from '../../lib/canvas/types'
-import { getBudget, getCanvas, getModels } from '../../lib/canvas/api'
+import { getBudget, getCanvas, getModels, NoShots } from '../../lib/canvas/api'
 import { priceLabel, priceOf } from '../../lib/canvas/graph'
 import { gridCells, gridGate, modelFor, patchShot, type GridCell } from '../../lib/shotGrid'
 import type { Shot } from '../../types'
@@ -47,14 +47,22 @@ export default function StoryboardScreen({ context, onShotsChange, onOpenCanvas,
 
   useEffect(() => {
     let cancelled = false
+    let retry: ReturnType<typeof setTimeout> | undefined
     setState(null)
     setError('')
     // Models and budget only feed the price label and budget line, so their failure never blocks the grid.
     Promise.all([getCanvas(resource), getModels().catch(() => []), getBudget().catch(() => null)]).then(
       ([s, m, b]) => { if (!cancelled) { setState(s); setModels(m); setBudget(b) } },
-      (e) => { if (!cancelled) setError(String(e.message)) },
+      (e) => {
+        if (cancelled) return
+        // No shots yet: the AI breakdown is making them (about a minute). Say so and try again until they are saved.
+        if (e instanceof NoShots) {
+          setError(t('shell.breakdown.progress', { step: t('shell.breakdown.waiting') }))
+          retry = setTimeout(() => setAttempt((a) => a + 1), 4000)
+        } else setError(String(e.message))
+      },
     )
-    return () => { cancelled = true }
+    return () => { cancelled = true; clearTimeout(retry) }
   }, [resource, attempt])
 
   const actions = useGridActions({ resource, state, setState, shots: context.shots, onShotsChange, setBudget })

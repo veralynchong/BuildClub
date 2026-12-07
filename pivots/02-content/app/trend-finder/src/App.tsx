@@ -1317,6 +1317,8 @@ export default function App() {
     if (!idea) return
     const formatShots = idea.shots ?? format?.shotList ?? []
     if (!idea.shots) setIdeas((prev) => prev.map((i) => (i.id === idea.id ? { ...i, shots: fillShotIds(formatShots) } : i)))
+    // A plan picked from Research before its AI breakdown has no shots: ask for it now; the grid waits for them.
+    if (!idea.shots?.length) breakDown(idea.videoId)
     const v = videoById.get(idea.videoId)
     setPlanFrom(view)
     setPlanIdeaId(ideaId)
@@ -1325,6 +1327,14 @@ export default function App() {
     // The editor flag flips with the view, so an open canvas never remounts as the node canvas first.
     withScreenTransition(() => { setCanvasEditor(false); setViewRaw('storyboard') })
   }
+
+  // The storyboard opened with no shots picks them up once the breakdown adds them to the plan.
+  useEffect(() => {
+    if (view !== 'storyboard' || canvasContext?.resource.kind !== 'legacy-plan' || canvasContext.shots.length) return
+    const id = canvasContext.resource.id
+    const shots = ideas.find((i) => i.id === id)?.shots
+    if (shots?.length) setCanvasContext((ctx) => (ctx?.resource.id === id ? { ...ctx, shots } : ctx))
+  }, [view, ideas, canvasContext])
 
   // The Plans board's "Make the video": the plan's canvas, with the editor already open.
   const makeVideo = (ideaId: string) => {

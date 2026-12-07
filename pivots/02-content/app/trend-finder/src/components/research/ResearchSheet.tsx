@@ -136,7 +136,7 @@ export function ResearchSheet(p: Props) {
         </span>
         <div className="rs-s-cell rs-s-account">
           {k('research.sheet.colVideo')}
-          <span className="rs-s-text rs-s-titletext">{titleOf(e) || '—'}</span>
+          <span className="rs-s-text rs-s-titletext" title={titleOf(e) || undefined}>{titleOf(e) || '—'}</span>
           {kit.accountCell(e)}
         </div>
         {/* Read-only columns (founder, 4 Nov 2026): edit on the Cards view. Status still picks. */}
