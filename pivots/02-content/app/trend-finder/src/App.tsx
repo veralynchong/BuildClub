@@ -1328,6 +1328,11 @@ export default function App() {
     withScreenTransition(() => { setCanvasEditor(false); setViewRaw('storyboard') })
   }
 
+  // Find ideas opens with an empty box: the last search stays behind "Back to your results" (7 Dec 2026 demo).
+  useEffect(() => {
+    if (view === 'search' && !guidedRuntime) setQuery((q) => (q.keyword ? { ...q, keyword: '' } : q))
+  }, [view, guidedRuntime])
+
   // The storyboard opened with no shots picks them up once the breakdown adds them to the plan.
   useEffect(() => {
     if (view !== 'storyboard' || canvasContext?.resource.kind !== 'legacy-plan' || canvasContext.shots.length) return
