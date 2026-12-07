@@ -6,6 +6,7 @@ import { installGuidedRuntime } from './lib/guided/runtime'
 import { MethodPage } from './components/MethodPage'
 import { SharedReviewPage } from './components/SharedReviewPage'
 import { reviewTokenFromPath } from './lib/share'
+import { applyDemoReset, watchDemoReset } from './lib/demoReset'
 
 // The static "how we calculate" note opens at /method, outside the app shell.
 const isMethod = window.location.pathname === '/method'
@@ -18,6 +19,9 @@ async function mount() {
     const full = new URLSearchParams(window.location.search).get('cut') === 'full21'
     installGuidedRuntime(full ? (local, session) => createFreshSixData(local, session, Date.now, true) : createFreshSixData, window, full ? 'full-ai-six-v1:' : 'fresh-six-v1:')
   }
+  // Demo rehearsal reset: drop copies from before the last reset before the app reads them.
+  if (!reviewToken && !isMethod && await applyDemoReset()) return
+  if (!reviewToken && !isMethod) watchDemoReset()
   applyTheme(readTheme())
   // App modules may cache storage, so load them after guided isolation is installed.
   const { default: App } = await import('./App.tsx')
