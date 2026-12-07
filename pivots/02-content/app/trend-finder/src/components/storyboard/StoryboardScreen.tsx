@@ -9,6 +9,7 @@ import { ff } from '../../lib/strings/freeform'
 import { t } from '../../lib/i18n'
 import { GridCard } from './GridCard'
 import { askShotEdit } from '../../lib/shotPrompt'
+import { applyLegacyFrames } from '../../lib/canvas/legacy'
 import { RefinePopover } from './RefinePopover'
 import { useGridActions } from './useGridActions'
 import '../../styles/storyboard-grid.css'
@@ -111,13 +112,18 @@ export default function StoryboardScreen({ context, onShotsChange, onOpenCanvas,
   const ask = async (index: number, prompt: string) => {
     if (!ideaId) throw new Error(t('grid.ask.unavailable'))
     const old = context.shots[index]
-    const fields = await askShotEdit(ideaId, index, prompt, old)
+    const { frame, ...fields } = await askShotEdit(ideaId, index, prompt, old)
     const next = { ...old, ...fields }
     setVersions((v) => {
       const list = v[index] ? v[index].list.slice(0, v[index].at + 1) : [old]
       return { ...v, [index]: { list: [...list, next], at: list.length } }
     })
-    onShotsChange(context.shots.map((s, i) => (i === index ? next : s)))
+    const shots = context.shots.map((s, i) => (i === index ? next : s))
+    if (!frame) return onShotsChange(shots)
+    // The answer came with a new frame: show it, and keep the plan's frame images in step.
+    const fresh = await getCanvas(resource)
+    setState(fresh)
+    onShotsChange(applyLegacyFrames(fresh.doc, shots, fresh.generations))
   }
   const stepVersion = (index: number, dir: -1 | 1) => {
     const v = versions[index]

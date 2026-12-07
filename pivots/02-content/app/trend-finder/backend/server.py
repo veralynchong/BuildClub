@@ -935,10 +935,47 @@ def demo_reset() -> bool:
         with db() as conn:
             conn.execute("INSERT OR REPLACE INTO store (key, value) VALUES (?, ?)", ("research", json.dumps(research)))
             conn.execute("INSERT OR REPLACE INTO store (key, value) VALUES (?, ?)", (RESEARCH_REV_KEY, json.dumps(rev + 1)))
+    for s in cfg.get("staged", []):  # hide the rehearsed frames again and show the frame each card started with
+        with db() as conn:
+            row = conn.execute("SELECT node_id FROM generations WHERE id = ? AND idea_id = ?", (s["gen"], s["plan"])).fetchone()
+        if row:
+            set_staged_frame(s["plan"], row[0], s["gen"], "staged", s["start"])
     with db() as conn:
         conn.execute("INSERT OR REPLACE INTO store (key, value) VALUES (?, ?)", (DEMO_RESET_KEY, json.dumps(int(time.time() * 1000))))
     print(f"Demo reset: {client} is back to before {', '.join(sorted(videos))} was saved. Reload the page.")
     return True
+
+
+def demo_staged_edit(idea_id: str, shot: int) -> Optional[dict]:
+    """The rehearsed "Ask to change shot" answer, or None. demo-reset.json's "staged" lists frames made before the demo
+    and kept hidden (status 'staged'); asking to change that shot waits like a model would, shows the frame and returns
+    the shot's new fields. Each one answers once per reset; after that the shot is edited as usual."""
+    cfg = demo_reset_config() or {}
+    s = next((x for x in cfg.get("staged", []) if x["plan"] == idea_id and x["shot"] == shot), None)
+    if s is None:
+        return None
+    with db() as conn:
+        row = conn.execute("SELECT node_id FROM generations WHERE id = ? AND idea_id = ? AND status = 'staged'", (s["gen"], idea_id)).fetchone()
+    if row is None:
+        return None
+    time.sleep(float(cfg.get("stagedWait", 2.5)))
+    set_staged_frame(idea_id, row[0], s["gen"], "done")
+    return s["fields"]
+
+
+def set_staged_frame(idea_id: str, node_id: str, gen_id: str, status: str, show: Optional[str] = None) -> None:
+    """Moves a staged frame to `status` and shows `show` (default: that frame) in its storyboard card."""
+    now = int(time.time() * 1000)
+    with db() as conn:
+        conn.execute("UPDATE generations SET status = ?, finished_at = ? WHERE id = ?", (status, now, gen_id))
+        found = conn.execute("SELECT doc FROM canvases WHERE idea_id = ?", (idea_id,)).fetchone()
+        if found:
+            doc = json.loads(found[0])
+            for n in doc.get("nodes", []):
+                if n.get("id") == node_id:
+                    n.setdefault("data", {})["selected"] = show or gen_id
+            conn.execute("UPDATE canvases SET doc = ?, version = version + 1, updated_at = ? WHERE idea_id = ?",
+                         (json.dumps(doc), now, idea_id))
 
 
 @app.get("/api/demo/stamp")
@@ -1025,7 +1062,7 @@ def storyboard_refund(wallet: str, usd: float) -> None:
     gen_refund("image", usd)
 
 
-app.include_router(storyboard.make_router(load, lambda: MEDIA_DIR, storyboard_budget, storyboard_refund))
+app.include_router(storyboard.make_router(load, lambda: MEDIA_DIR, storyboard_budget, storyboard_refund, demo_staged_edit))
 app.include_router(shotlist.make_router(storyboard_budget))
 app.include_router(agent.make_router(load, storyboard_budget, db))
 app.include_router(renders.make_router(db, load, lambda: MEDIA_DIR))

@@ -42,12 +42,13 @@ export function demoShotEdit(shot: Shot, prompt: string): ShotEditFields {
 }
 
 // `current` is the shot as the storyboard shows it (it may hold edits not saved yet), so the change builds on that.
-export async function askShotEdit(ideaId: string, index: number, prompt: string, current: Shot): Promise<ShotEditFields> {
+// `frame`: the answer also changed the shot's frame (the demo's rehearsed edit), so the storyboard reloads it.
+export async function askShotEdit(ideaId: string, index: number, prompt: string, current: Shot): Promise<ShotEditFields & { frame?: boolean }> {
   const r = await fetch(`/api/ideas/${encodeURIComponent(ideaId)}/shots/${index}/edit`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt, current: { time: current.time, shot: current.shot, line: current.line ?? null, framing: current.framing ?? null, angle: current.angle ?? null, movement: current.movement ?? null } }),
   })
   const data = await r.json().catch(() => null)
   if (!r.ok || !data?.fields?.shot) throw new Error(data?.error || 'Could not change the shot. Try again.')
   const f = data.fields
-  return { shot: f.shot, line: f.line ?? undefined, framing: f.framing ?? undefined, angle: f.angle ?? undefined, movement: f.movement ?? undefined }
+  return { shot: f.shot, line: f.line ?? undefined, framing: f.framing ?? undefined, angle: f.angle ?? undefined, movement: f.movement ?? undefined, frame: data.frame === true }
 }

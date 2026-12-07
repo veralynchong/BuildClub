@@ -81,7 +81,9 @@ def reconcile(doc: Optional[dict], shots: list[Shot], take_shots: set[str],
             continue
         node = next((n for n in nodes if n.get("type") == "storyboard" and n.get("shotId") == s.id
                      and n.get("data", {}).get("primary")), None)
-        if node is None or any(g.get("nodeId") == node["id"] and g.get("url") == s.frameImage for g in gens):
+        # A frame kept back for the demo (status 'staged', no url yet) is the node's own too, not one to import.
+        if node is None or any(g.get("nodeId") == node["id"] and (g.get("url") == s.frameImage or s.frameImage.endswith(f"/gen/{g.get('id')}/file"))
+                               for g in gens):
             continue
         node["data"]["selected"] = None
         imports.append((node["id"], s.frameImage))

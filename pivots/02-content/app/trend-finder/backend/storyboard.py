@@ -303,7 +303,8 @@ def frame_prompt(shot: Shot, purpose: str, line: str) -> str:
 # ---- routes ------------------------------------------------------------------------------------
 
 def make_router(load, media_dir: Callable[[], Path], budget: Budget,
-                refund: Refund = lambda wallet, usd: None) -> APIRouter:
+                refund: Refund = lambda wallet, usd: None,
+                staged: Callable[[str, int], Optional[dict]] = lambda idea_id, shot: None) -> APIRouter:
     router = APIRouter()
 
     def find(idea_id: str) -> Optional[dict]:
@@ -392,6 +393,11 @@ def make_router(load, media_dir: Callable[[], Path], budget: Budget,
                 shots[shot] = Shot(**{**shots[shot].model_dump(), **{k: body.current.get(k) for k in EDIT_FIELDS if k in body.current}})
             except Exception:
                 return error(400, "Invalid shot.")
+        # Demo rehearsal: a frame made earlier is revealed as the answer, free and the same every run (server.demo_staged_edit).
+        preset = staged(idea_id, shot)
+        if preset is not None:
+            current = {k: getattr(shots[shot], k) for k in EDIT_FIELDS}
+            return {"source": "demo", "index": shot, "fields": checked_edit(shots[shot], {**current, **preset}), "frame": True}
         if not use_claude():
             return {"source": "demo", "index": shot, "fields": checked_edit(shots[shot], demo_edit(shots[shot], body.prompt))}
         over = budget("claude", ONE_SHOT_USD)

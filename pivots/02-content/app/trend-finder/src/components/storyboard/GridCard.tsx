@@ -24,6 +24,9 @@ export interface GridCardProps {
 }
 
 export function GridCard({ cell, referenceCover, ideaId, selected, readOnly, price, busy, onSelect, onRefine, onRegenerate, onStep, onAsk, shotVersion, onShotStep }: GridCardProps) {
+  // A typed change is being answered; it may bring a new frame (the demo's rehearsed edit), so the frame says so too.
+  const [asking, setAsking] = useState(false)
+  const ask = async (prompt: string) => { setAsking(true); try { await onAsk(prompt) } finally { setAsking(false) } }
   const { shot, index, versions, shown, pending, failed, changed } = cell
   const done = versions.filter((v) => v.status === 'done')
   const at = shown ? done.findIndex((v) => v.id === shown.id) + 1 : 0
@@ -49,7 +52,8 @@ export function GridCard({ cell, referenceCover, ideaId, selected, readOnly, pri
         )}
         <span className="sg-badge sg-n">{index + 1}</span>
         <span className="sg-badge sg-t">{shot.time}</span>
-        {pending && wait ? <span className="sg-status">{t('grid.generatingFor', { s: wait.sec })}{wait.slow && <small>{t('grid.generatingSlow')}</small>}</span>
+        {asking && !pending ? <span className="sg-status">{t('grid.ask.busy')}</span>
+          : pending && wait ? <span className="sg-status">{t('grid.generatingFor', { s: wait.sec })}{wait.slow && <small>{t('grid.generatingSlow')}</small>}</span>
           : failed ? <span className="sg-status sg-warn">{failed.error || t('grid.failed')}</span>
           : changed ? <span className="sg-status sg-warn">{t('grid.changed')}</span> : null}
       </div>
@@ -77,7 +81,7 @@ export function GridCard({ cell, referenceCover, ideaId, selected, readOnly, pri
       {/* Only the action shows under the frame; the line and camera tags were removed (1 Dec 2026). */}
       <div className="sg-fld"><label>{t('grid.show.action')}</label><p>{shot.shot}</p></div>
       {/* Prompt edits change the plan's text only, so they work before approval too; images stay approval-only. */}
-      <ShotPrompt n={index + 1} disabled={false} onAsk={onAsk} />
+      <ShotPrompt n={index + 1} disabled={false} onAsk={ask} />
     </div>
   )
 }
